@@ -109,23 +109,64 @@ export class DiscordRestGateway implements DiscordGateway {
       deny: this.toPermissionBitmask(spec.deny),
     }));
 
-    const created = (await this.rest.post(Routes.guildChannels(input.guildId), {
-      body: {
-        name: input.name,
-        type: CHANNEL_TYPE_MAP[input.kind],
-        parent_id: input.parentId ?? undefined,
-        topic: input.topic ?? undefined,
-        permission_overwrites:
-          permissionOverwrites.length > 0 ? permissionOverwrites : undefined,
-      },
-    })) as APIChannel;
+    const postChannel = (channelType: ChannelType) =>
+      this.rest.post(Routes.guildChannels(input.guildId), {
+        body: {
+          name: input.name,
+          type: channelType,
+          parent_id: input.parentId ?? undefined,
+          topic: input.topic ?? undefined,
+          permission_overwrites:
+            permissionOverwrites.length > 0 ? permissionOverwrites : undefined,
+        },
+      }) as Promise<APIChannel>;
+
+    let actualKind: ChannelKind = input.kind;
+    let created: APIChannel;
+
+    try {
+      created = await postChannel(CHANNEL_TYPE_MAP[input.kind]);
+    } catch (error) {
+      if (
+        (input.kind === 'announcement' || input.kind === 'forum') &&
+        error instanceof DiscordAPIError &&
+        (error.status === 400 || error.code === 50035 || error.code === 50024)
+      ) {
+        actualKind = 'text';
+        try {
+          created = await postChannel(ChannelType.GuildText);
+        } catch (fallbackError) {
+          throw this.mapChannelError(fallbackError);
+        }
+      } else {
+        throw this.mapChannelError(error);
+      }
+    }
 
     return {
       channelId: created.id,
       name: created.name ?? input.name,
-      kind: input.kind,
+      kind: actualKind,
       parentId: 'parent_id' in created ? (created.parent_id ?? null) : null,
     };
+  }
+
+  private mapChannelError(error: unknown): Error {
+    if (error instanceof DomainError) return error;
+    if (error instanceof DiscordAPIError) {
+      if (error.code === 50013 || error.code === 50001) {
+        return new PermissionError('Bot tidak memiliki izin yang cukup untuk membuat channel di server ini.');
+      }
+      if (error.status === 429) {
+        return new ValidationError('Discord membatasi pembuatan channel sementara. Coba lagi sebentar.');
+      }
+      if (error.status === 400 || error.code === 50035 || error.code === 30013) {
+        return new ValidationError(`Discord menolak pembuatan channel: ${error.message}`);
+      }
+    }
+    return error instanceof Error
+      ? error
+      : new DomainError('VALIDATION_ERROR', 'Gagal membuat channel di Discord.');
   }
 
   async cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult> {

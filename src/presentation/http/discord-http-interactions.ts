@@ -655,6 +655,7 @@ export async function executeHttpInteraction(
 
     throw new ValidationError('Tipe interaksi Discord tidak didukung.');
   } catch (error) {
+    console.error('HTTP interaction error:', error);
     return {
       embeds: [formatErrorEmbed(error).toJSON()],
       flags: MessageFlags.Ephemeral,

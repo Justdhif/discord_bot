@@ -94,20 +94,60 @@ export class DiscordGuildGateway implements DiscordGateway {
       deny: this.resolvePermissionFlags(spec.deny),
     }));
 
-    const created = await guild.channels.create({
-      name: input.name,
-      type: CHANNEL_TYPE_MAP[input.kind],
-      parent: input.parentId ?? undefined,
-      topic: input.topic ?? undefined,
-      permissionOverwrites: permissionOverwrites.length > 0 ? permissionOverwrites : undefined,
-    });
+    const createWithKind = (kindType: ChannelType.GuildCategory | ChannelType.GuildText | ChannelType.GuildVoice | ChannelType.GuildAnnouncement | ChannelType.GuildForum) =>
+      guild.channels.create({
+        name: input.name,
+        type: kindType,
+        parent: input.parentId ?? undefined,
+        topic: input.topic ?? undefined,
+        permissionOverwrites: permissionOverwrites.length > 0 ? permissionOverwrites : undefined,
+      });
+
+    let actualKind: ChannelKind = input.kind;
+    let created;
+    try {
+      created = await createWithKind(CHANNEL_TYPE_MAP[input.kind]);
+    } catch (error) {
+      if (
+        (input.kind === 'announcement' || input.kind === 'forum') &&
+        error instanceof DiscordAPIError &&
+        (error.status === 400 || error.code === 50035 || error.code === 50024)
+      ) {
+        actualKind = 'text';
+        try {
+          created = await createWithKind(ChannelType.GuildText);
+        } catch (fallbackError) {
+          throw this.mapChannelError(fallbackError);
+        }
+      } else {
+        throw this.mapChannelError(error);
+      }
+    }
 
     return {
       channelId: created.id,
       name: created.name,
-      kind: input.kind,
+      kind: actualKind,
       parentId: created.parentId ?? null,
     };
+  }
+
+  private mapChannelError(error: unknown): Error {
+    if (error instanceof DomainError) return error;
+    if (error instanceof DiscordAPIError) {
+      if (error.code === 50013 || error.code === 50001) {
+        return new PermissionError('Bot tidak memiliki izin yang cukup untuk membuat channel di server ini.');
+      }
+      if (error.status === 429) {
+        return new ValidationError('Discord membatasi pembuatan channel sementara. Coba lagi sebentar.');
+      }
+      if (error.status === 400 || error.code === 50035 || error.code === 30013) {
+        return new ValidationError(`Discord menolak pembuatan channel: ${error.message}`);
+      }
+    }
+    return error instanceof Error
+      ? error
+      : new DomainError('VALIDATION_ERROR', 'Gagal membuat channel di Discord.');
   }
 
   async cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult> {

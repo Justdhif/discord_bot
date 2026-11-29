@@ -1,4 +1,7 @@
-import type { EmbedBuilder } from 'discord.js';
+import {
+  DiscordAPIError,
+  type EmbedBuilder,
+} from 'discord.js';
 import { DomainError } from '../../domain/errors/domain-error.js';
 import {
   badge,
@@ -28,6 +31,18 @@ export function formatErrorEmbed(error: unknown): EmbedBuilder {
         `> ${error.message}`,
         '',
         subtext('Periksa kembali parameter atau izin role Anda lalu coba lagi.'),
+      ].join('\n'),
+    );
+  }
+
+  if (error instanceof DiscordAPIError) {
+    return createThemeEmbed('danger', 'Discord API Error', GLYPHS.cross).setDescription(
+      [
+        `${badge(`discord ${error.code}`)}`,
+        '',
+        `> ${error.message}`,
+        '',
+        subtext('Pastikan permission bot dan pengaturan server Discord sesuai.'),
       ].join('\n'),
     );
   }
