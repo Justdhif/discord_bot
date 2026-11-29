@@ -9,6 +9,8 @@ import type {
   CreateChannelInput,
   CreateRoleInput,
   DiscordGateway,
+  EditChannelInput,
+  EditRoleInput,
 } from '../src/domain/services/discord-gateway.js';
 import type { StructurePlanner } from '../src/domain/services/structure-planner.js';
 import { FallbackStructurePlanner } from '../src/infrastructure/ai/fallback-structure-planner.js';
@@ -18,6 +20,8 @@ import { GroqStructurePlanner } from '../src/infrastructure/ai/groq-structure-pl
 function createStubGateway(calls: {
   roles: CreateRoleInput[];
   channels: CreateChannelInput[];
+  editedRoles?: EditRoleInput[];
+  editedChannels?: EditChannelInput[];
 }): DiscordGateway {
   return {
     async createChannel(input) {
@@ -27,6 +31,24 @@ function createStubGateway(calls: {
         name: input.name,
         kind: input.kind,
         parentId: input.parentId,
+      };
+    },
+    async getChannelSummary(_guildId, channelId) {
+      return {
+        channelId,
+        name: channelId.startsWith('cat-') ? '✦ ↳゛ 𝐎𝐋𝐃 𝐂𝐀𝐓 ˎˊ-' : '💬│general・chat',
+        kind: channelId.startsWith('cat-') ? 'category' : 'text',
+        parentId: 'cat-1',
+      };
+    },
+    async editChannel(input) {
+      calls.editedChannels?.push(input);
+      return {
+        channelId: input.channelId,
+        name: input.name ?? '💬│general・chat',
+        kind: input.channelId.startsWith('cat-') ? 'category' : 'text',
+        parentId:
+          input.parentId === undefined ? 'cat-1' : input.parentId,
       };
     },
     async cleanupChannels() {
@@ -44,6 +66,15 @@ function createStubGateway(calls: {
         name: input.name,
         permissions: input.permissions,
         colorHex: input.colorHex,
+      };
+    },
+    async editRole(input) {
+      calls.editedRoles?.push(input);
+      return {
+        roleId: input.roleId,
+        name: input.name ?? 'Test',
+        permissions: input.permissions ?? [],
+        colorHex: input.colorHex === undefined ? null : input.colorHex,
       };
     },
     async ensureBotControlRole() {},
@@ -561,5 +592,132 @@ describe('AI structure planner and prompt use cases', () => {
     assert.equal(planned.length, 1);
     assert.equal(planned[0]?.name, '◈ 𝗢𝘄𝗻𝗲𝗿');
     assert.equal(planned[0]?.reasoning, 'Backup Gemini aktif.');
+  });
+
+  it('edits existing categories and channels preserving naming conventions', async () => {
+    const calls: {
+      roles: CreateRoleInput[];
+      channels: CreateChannelInput[];
+      editedChannels: EditChannelInput[];
+    } = {
+      roles: [],
+      channels: [],
+      editedChannels: [],
+    };
+    const dummyPlanner: StructurePlanner = {
+      async planRoles() {
+        return [];
+      },
+      async planCategories() {
+        return [];
+      },
+      async planChannels() {
+        return [];
+      },
+    };
+    const useCase = new ManageChannelsUseCase(createStubGateway(calls), dummyPlanner);
+
+    const catUpdated = await useCase.edit({
+      guildId: 'g1',
+      channelId: 'cat-1',
+      everyoneRoleId: 'everyone-id',
+      isCategory: true,
+      descriptionPrompt: null,
+      name: 'Community Area',
+      emoji: null,
+      parentId: null,
+      removeCategory: false,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+    assert.equal(catUpdated.channel.name, '✦ ↳゛ 𝐂𝐎𝐌𝐌𝐔𝐍𝐈𝐓𝐘 𝐀𝐑𝐄𝐀 ˎˊ-');
+
+    const chEmojiOnly = await useCase.edit({
+      guildId: 'g1',
+      channelId: 'ch-10',
+      everyoneRoleId: 'everyone-id',
+      isCategory: false,
+      descriptionPrompt: null,
+      name: null,
+      emoji: '🔊',
+      parentId: null,
+      removeCategory: true,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+    assert.equal(chEmojiOnly.channel.name, '🔊│general・chat');
+    assert.equal(chEmojiOnly.channel.parentId, null);
+
+    await assert.rejects(
+      () =>
+        useCase.edit({
+          guildId: 'g1',
+          channelId: 'ch-10',
+          everyoneRoleId: 'everyone-id',
+          isCategory: false,
+          descriptionPrompt: null,
+          name: null,
+          emoji: null,
+          parentId: null,
+          removeCategory: false,
+          topic: null,
+          preset: null,
+          targetRoleId: null,
+          allowRaw: null,
+          denyRaw: null,
+        }),
+      (err) => err instanceof ValidationError,
+    );
+  });
+
+  it('edits existing role partially and supports color reset', async () => {
+    const calls: {
+      roles: CreateRoleInput[];
+      channels: CreateChannelInput[];
+      editedRoles: EditRoleInput[];
+    } = {
+      roles: [],
+      channels: [],
+      editedRoles: [],
+    };
+    const dummyPlanner: StructurePlanner = {
+      async planRoles() {
+        return [];
+      },
+      async planCategories() {
+        return [];
+      },
+      async planChannels() {
+        return [];
+      },
+    };
+    const useCase = new ManageRolesUseCase(
+      createStubGateway(calls),
+      dummySelfRoleRepo,
+      dummyPlanner,
+    );
+
+    const updated = await useCase.editRole({
+      guildId: 'g1',
+      roleId: 'role-9',
+      descriptionPrompt: null,
+      name: 'VIP Member',
+      permissionsRaw: null,
+      colorRaw: 'reset',
+      hoist: true,
+      mentionable: null,
+    });
+
+    assert.equal(updated.role.name, 'VIP Member');
+    assert.equal(updated.role.colorHex, null);
+    assert.equal(calls.editedRoles[0]?.colorHex, null);
+    assert.equal(calls.editedRoles[0]?.hoist, true);
+    assert.equal(calls.editedRoles[0]?.permissions, undefined);
   });
 });

@@ -9,6 +9,7 @@ import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import {
   formatCreatedRolesEmbed,
+  formatEditedRoleEmbed,
   formatSelfRolePanelMessage,
 } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
@@ -227,5 +228,59 @@ export const rolePanelCommand: BotCommand = {
         ),
       ],
     });
+  },
+};
+
+const editRoleBuilder = new SlashCommandBuilder()
+  .setName('edit-role')
+  .setDescription('Edit role yang sudah ada lewat opsi manual atau deskripsi AI')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+  .setContexts(InteractionContextType.Guild)
+  .addRoleOption((opt) =>
+    opt.setName('role').setDescription('Role yang ingin diubah').setRequired(true),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('deskripsi')
+      .setDescription('Instruksi perubahan role untuk AI (opsional)')
+      .setMaxLength(2000),
+  )
+  .addStringOption((opt) =>
+    opt.setName('name').setDescription('Nama role baru (opsional)').setMaxLength(100),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('permissions')
+      .setDescription('Permission baru dipisah koma (atau preset admin/mod/member/none)'),
+  )
+  .addStringOption((opt) =>
+    opt.setName('color').setDescription('Warna hex baru (mis. #38BDF8) atau "reset"'),
+  )
+  .addBooleanOption((opt) =>
+    opt.setName('hoist').setDescription('Tampilkan terpisah di sidebar member'),
+  )
+  .addBooleanOption((opt) =>
+    opt.setName('mentionable').setDescription('Izinkan role di-mention semua member'),
+  );
+
+export const editRoleCommand: BotCommand = {
+  name: 'edit-role',
+  toJSON: () => editRoleBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const { role, reasoning } = await useCases.manageRoles.editRole({
+      guildId: interaction.guildId,
+      roleId: interaction.options.getRole('role', true).id,
+      descriptionPrompt: interaction.options.getString('deskripsi'),
+      name: interaction.options.getString('name'),
+      permissionsRaw: interaction.options.getString('permissions'),
+      colorRaw: interaction.options.getString('color'),
+      hoist: interaction.options.getBoolean('hoist'),
+      mentionable: interaction.options.getBoolean('mentionable'),
+    });
+
+    await interaction.editReply({ embeds: [formatEditedRoleEmbed(role, reasoning)] });
   },
 };

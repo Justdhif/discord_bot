@@ -35,6 +35,8 @@ import type {
   CreateRoleInput,
   CustomStatsChannelsInput,
   DiscordGateway,
+  EditChannelInput,
+  EditRoleInput,
   GuildCountsSnapshot,
 } from '../../domain/services/discord-gateway.js';
 import type { GuildStructureContext } from '../../domain/services/structure-planner.js';
@@ -148,6 +150,79 @@ export class DiscordGuildGateway implements DiscordGateway {
     return error instanceof Error
       ? error
       : new DomainError('VALIDATION_ERROR', 'Gagal membuat channel di Discord.');
+  }
+
+  async getChannelSummary(guildId: string, channelId: string): Promise<CreatedChannelResult> {
+    const guild = await this.fetchGuild(guildId);
+    const channel =
+      guild.channels.cache.get(channelId) ??
+      (await guild.channels.fetch(channelId).catch(() => null));
+    if (!channel) {
+      throw new NotFoundError('Channel atau category tidak ditemukan di server ini.');
+    }
+    return {
+      channelId: channel.id,
+      name: channel.name,
+      kind: this.channelTypeToKind(channel.type),
+      parentId: channel.parentId ?? null,
+    };
+  }
+
+  async editChannel(input: EditChannelInput): Promise<CreatedChannelResult> {
+    const guild = await this.fetchGuild(input.guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      throw new PermissionError('Bot membutuhkan permission `Manage Channels` untuk mengedit channel/category.');
+    }
+
+    const channel =
+      guild.channels.cache.get(input.channelId) ??
+      (await guild.channels.fetch(input.channelId).catch(() => null));
+    if (!channel) {
+      throw new NotFoundError('Channel atau category tidak ditemukan.');
+    }
+
+    if (input.parentId) {
+      const parent =
+        guild.channels.cache.get(input.parentId) ??
+        (await guild.channels.fetch(input.parentId).catch(() => null));
+      if (!parent || parent.type !== ChannelType.GuildCategory) {
+        throw new ValidationError('Category tujuan tidak ditemukan atau bukan category.');
+      }
+    }
+
+    const permissionOverwrites = input.overwrites?.map((spec) => ({
+      id: spec.targetId,
+      allow: this.resolvePermissionFlags(spec.allow),
+      deny: this.resolvePermissionFlags(spec.deny),
+    }));
+
+    try {
+      const updated = await guild.channels.edit(channel.id, {
+        name: input.name,
+        parent: input.parentId === undefined ? undefined : input.parentId,
+        topic: input.topic === undefined ? undefined : (input.topic ?? ''),
+        permissionOverwrites,
+      });
+
+      return {
+        channelId: updated.id,
+        name: updated.name,
+        kind: this.channelTypeToKind(updated.type),
+        parentId: updated.parentId ?? null,
+      };
+    } catch (error) {
+      throw this.mapChannelError(error);
+    }
+  }
+
+  private channelTypeToKind(type: ChannelType): ChannelKind {
+    if (type === ChannelType.GuildCategory) return 'category';
+    if (type === ChannelType.GuildVoice || type === ChannelType.GuildStageVoice) return 'voice';
+    if (type === ChannelType.GuildAnnouncement) return 'announcement';
+    if (type === ChannelType.GuildForum) return 'forum';
+    return 'text';
   }
 
   async cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult> {
@@ -300,6 +375,39 @@ export class DiscordGuildGateway implements DiscordGateway {
       if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
         throw new PermissionError(
           'Bot tidak memiliki izin yang cukup untuk membuat role dengan permission tersebut (pastikan bot punya permission yang diberikan atau `Administrator`).',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async editRole(input: EditRoleInput): Promise<CreatedRoleResult> {
+    const guild = await this.fetchGuild(input.guildId);
+    const botMember = await this.fetchBotMember(guild);
+    const role = await this.fetchManageableRole(guild, botMember, input.roleId);
+
+    try {
+      const updated = await role.edit({
+        name: input.name,
+        permissions: input.permissions ? this.resolvePermissionFlags(input.permissions) : undefined,
+        colors:
+          input.colorHex !== undefined
+            ? { primaryColor: input.colorHex ?? 0 }
+            : undefined,
+        hoist: input.hoist,
+        mentionable: input.mentionable,
+      });
+
+      return {
+        roleId: updated.id,
+        name: updated.name,
+        permissions: input.permissions ?? updated.permissions.toArray(),
+        colorHex: updated.color === 0 ? null : updated.color,
+      };
+    } catch (error) {
+      if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
+        throw new PermissionError(
+          'Bot tidak memiliki izin yang cukup untuk mengubah role dengan permission tersebut.',
         );
       }
       throw error;

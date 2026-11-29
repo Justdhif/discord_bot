@@ -38,6 +38,8 @@ import {
   formatCleanupResultEmbed,
   formatCreatedChannelsEmbed,
   formatCreatedRolesEmbed,
+  formatEditedChannelEmbed,
+  formatEditedRoleEmbed,
   formatKickEmbed,
   formatSelfRolePanelMessage,
   formatServerStatsEmbed,
@@ -409,6 +411,27 @@ async function handleChatCommand(
     return { embeds: [formatCreatedChannelsEmbed(channels, reasonings).toJSON()] };
   }
 
+  if (commandName === 'edit-category' || commandName === 'edit-channel') {
+    const isCategory = commandName === 'edit-category';
+    const { channel, reasoning } = await useCases.manageChannels.edit({
+      guildId,
+      channelId: options.getRequiredSnowflake(isCategory ? 'category' : 'channel'),
+      everyoneRoleId: guildId,
+      isCategory,
+      descriptionPrompt: options.getString('deskripsi'),
+      name: options.getString('name'),
+      emoji: isCategory ? null : options.getString('emoji'),
+      parentId: isCategory ? null : options.getSnowflake('category'),
+      removeCategory: isCategory ? false : (options.getBoolean('remove_category') ?? false),
+      topic: isCategory ? null : options.getString('topic'),
+      preset: options.getString('preset') as ChannelPreset | null,
+      targetRoleId: options.getSnowflake('target_role'),
+      allowRaw: options.getString('allow'),
+      denyRaw: options.getString('deny'),
+    });
+    return { embeds: [formatEditedChannelEmbed(channel, reasoning).toJSON()] };
+  }
+
   if (commandName === 'cleanup-server') {
     const result = await useCases.manageChannels.cleanup({
       guildId,
@@ -432,6 +455,20 @@ async function handleChatCommand(
       mentionable: options.getBoolean('mentionable'),
     });
     return { embeds: [formatCreatedRolesEmbed(roles, reasonings).toJSON()] };
+  }
+
+  if (commandName === 'edit-role') {
+    const { role, reasoning } = await useCases.manageRoles.editRole({
+      guildId,
+      roleId: options.getRequiredSnowflake('role'),
+      descriptionPrompt: options.getString('deskripsi'),
+      name: options.getString('name'),
+      permissionsRaw: options.getString('permissions'),
+      colorRaw: options.getString('color'),
+      hoist: options.getBoolean('hoist'),
+      mentionable: options.getBoolean('mentionable'),
+    });
+    return { embeds: [formatEditedRoleEmbed(role, reasoning).toJSON()] };
   }
 
   if (commandName === 'give-role' || commandName === 'take-role') {

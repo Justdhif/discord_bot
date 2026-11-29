@@ -19,6 +19,7 @@ import {
   PermissionError,
   ValidationError,
 } from '../../domain/errors/domain-error.js';
+import { VALID_PERMISSION_FLAGS } from '../../domain/entities/discord-permissions.js';
 import type {
   ChannelKind,
   CleanupChannelsInput,
@@ -32,6 +33,8 @@ import type {
   CreateRoleInput,
   CustomStatsChannelsInput,
   DiscordGateway,
+  EditChannelInput,
+  EditRoleInput,
   GuildCountsSnapshot,
 } from '../../domain/services/discord-gateway.js';
 import type { GuildStructureContext } from '../../domain/services/structure-planner.js';
@@ -167,6 +170,75 @@ export class DiscordRestGateway implements DiscordGateway {
     return error instanceof Error
       ? error
       : new DomainError('VALIDATION_ERROR', 'Gagal membuat channel di Discord.');
+  }
+
+  async getChannelSummary(guildId: string, channelId: string): Promise<CreatedChannelResult> {
+    const channel = (await this.rest
+      .get(Routes.channel(channelId))
+      .catch(() => null)) as APIChannel | null;
+    if (!channel || ('guild_id' in channel && channel.guild_id !== guildId)) {
+      throw new NotFoundError('Channel atau category tidak ditemukan di server ini.');
+    }
+    return {
+      channelId: channel.id,
+      name: channel.name ?? 'channel',
+      kind: this.channelTypeToKind(channel.type),
+      parentId: 'parent_id' in channel ? (channel.parent_id ?? null) : null,
+    };
+  }
+
+  async editChannel(input: EditChannelInput): Promise<CreatedChannelResult> {
+    const { permissions } = await this.fetchBotPermissions(input.guildId);
+    this.assertPermission(
+      permissions,
+      PermissionFlagsBits.ManageChannels,
+      'Bot membutuhkan permission `Manage Channels` untuk mengedit channel/category.',
+    );
+
+    if (input.parentId) {
+      const parent = (await this.rest
+        .get(Routes.channel(input.parentId))
+        .catch(() => null)) as APIChannel | null;
+      if (!parent || parent.type !== ChannelType.GuildCategory) {
+        throw new ValidationError('Category tujuan tidak ditemukan atau bukan category.');
+      }
+    }
+
+    const permissionOverwrites = input.overwrites?.map((spec) => ({
+      id: spec.targetId,
+      type: spec.targetType === 'role' ? 0 : 1,
+      allow: this.toPermissionBitmask(spec.allow),
+      deny: this.toPermissionBitmask(spec.deny),
+    }));
+
+    const body: Record<string, unknown> = {};
+    if (input.name !== undefined) body.name = input.name;
+    if (input.parentId !== undefined) body.parent_id = input.parentId;
+    if (input.topic !== undefined) body.topic = input.topic ?? '';
+    if (permissionOverwrites !== undefined) body.permission_overwrites = permissionOverwrites;
+
+    try {
+      const updated = (await this.rest.patch(Routes.channel(input.channelId), {
+        body,
+      })) as APIChannel;
+
+      return {
+        channelId: updated.id,
+        name: updated.name ?? input.name ?? 'channel',
+        kind: this.channelTypeToKind(updated.type),
+        parentId: 'parent_id' in updated ? (updated.parent_id ?? null) : null,
+      };
+    } catch (error) {
+      throw this.mapChannelError(error);
+    }
+  }
+
+  private channelTypeToKind(type: ChannelType): ChannelKind {
+    if (type === ChannelType.GuildCategory) return 'category';
+    if (type === ChannelType.GuildVoice || type === ChannelType.GuildStageVoice) return 'voice';
+    if (type === ChannelType.GuildAnnouncement) return 'announcement';
+    if (type === ChannelType.GuildForum) return 'forum';
+    return 'text';
   }
 
   async cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult> {
@@ -335,6 +407,46 @@ export class DiscordRestGateway implements DiscordGateway {
       }
       throw error;
     }
+  }
+
+  async editRole(input: EditRoleInput): Promise<CreatedRoleResult> {
+    await this.ensureManageableRole(input.guildId, input.roleId);
+
+    const body: Record<string, unknown> = {};
+    if (input.name !== undefined) body.name = input.name;
+    if (input.permissions !== undefined) body.permissions = this.toPermissionBitmask(input.permissions);
+    if (input.colorHex !== undefined) body.color = input.colorHex ?? 0;
+    if (input.hoist !== undefined) body.hoist = input.hoist;
+    if (input.mentionable !== undefined) body.mentionable = input.mentionable;
+
+    try {
+      const updated = (await this.rest.patch(Routes.guildRole(input.guildId, input.roleId), {
+        body,
+      })) as APIRole;
+
+      return {
+        roleId: updated.id,
+        name: updated.name,
+        permissions: input.permissions ?? this.bitmaskToFlags(updated.permissions),
+        colorHex: updated.color === 0 ? null : updated.color,
+      };
+    } catch (error) {
+      if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
+        throw new PermissionError(
+          'Bot tidak memiliki izin yang cukup untuk mengubah role dengan permission tersebut.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  private bitmaskToFlags(rawMask: string): string[] {
+    const mask = BigInt(rawMask || '0');
+    const bits = PermissionFlagsBits as Record<string, bigint>;
+    return VALID_PERMISSION_FLAGS.filter((flag) => {
+      const bit = bits[flag];
+      return bit !== undefined && (mask & bit) === bit;
+    });
   }
 
   async ensureManageableRole(

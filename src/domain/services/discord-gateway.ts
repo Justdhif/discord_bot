@@ -19,6 +19,15 @@ export interface CreateChannelInput {
   overwrites: PermissionOverwriteSpec[];
 }
 
+export interface EditChannelInput {
+  guildId: string;
+  channelId: string;
+  name?: string;
+  parentId?: string | null;
+  topic?: string | null;
+  overwrites?: PermissionOverwriteSpec[];
+}
+
 export interface CreatedChannelResult {
   channelId: string;
   name: string;
@@ -33,6 +42,16 @@ export interface CreateRoleInput {
   colorHex: number | null;
   hoist: boolean;
   mentionable: boolean;
+}
+
+export interface EditRoleInput {
+  guildId: string;
+  roleId: string;
+  name?: string;
+  permissions?: string[];
+  colorHex?: number | null;
+  hoist?: boolean;
+  mentionable?: boolean;
 }
 
 export interface CreatedRoleResult {
@@ -112,8 +131,11 @@ export interface CleanupChannelsResult {
 
 export interface DiscordGateway {
   createChannel(input: CreateChannelInput): Promise<CreatedChannelResult>;
+  getChannelSummary(guildId: string, channelId: string): Promise<CreatedChannelResult>;
+  editChannel(input: EditChannelInput): Promise<CreatedChannelResult>;
   cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult>;
   createRole(input: CreateRoleInput): Promise<CreatedRoleResult>;
+  editRole(input: EditRoleInput): Promise<CreatedRoleResult>;
   ensureBotControlRole(guildId: string): Promise<void>;
   assignRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;
   removeRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;

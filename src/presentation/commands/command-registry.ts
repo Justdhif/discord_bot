@@ -3,12 +3,15 @@ import {
   cleanupServerCommand,
   createCategoryCommand,
   createChannelCommand,
+  editCategoryCommand,
+  editChannelCommand,
 } from './channel.command.js';
 import type { BotCommand } from './command-types.js';
 import { serverStatsCommand } from './community.command.js';
 import { kickCommand } from './moderation.command.js';
 import {
   createRoleCommand,
+  editRoleCommand,
   giveRoleCommand,
   rolePanelCommand,
   takeRoleCommand,
@@ -25,8 +28,11 @@ export const BOT_COMMANDS: BotCommand[] = [
   setupStatusCommand,
   createCategoryCommand,
   createChannelCommand,
+  editCategoryCommand,
+  editChannelCommand,
   cleanupServerCommand,
   createRoleCommand,
+  editRoleCommand,
   giveRoleCommand,
   takeRoleCommand,
   rolePanelCommand,

@@ -13,6 +13,7 @@ import type {
 import {
   formatCleanupResultEmbed,
   formatCreatedChannelsEmbed,
+  formatEditedChannelEmbed,
 } from '../formatters/admin.formatter.js';
 import type { BotCommand } from './command-types.js';
 
@@ -218,6 +219,170 @@ export const cleanupServerCommand: BotCommand = {
 
     await interaction.editReply({
       embeds: [formatCleanupResultEmbed(result)],
+    });
+  },
+};
+
+const editCategoryBuilder = new SlashCommandBuilder()
+  .setName('edit-category')
+  .setDescription('Edit category Discord yang sudah ada lewat opsi manual atau deskripsi AI')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((opt) =>
+    opt
+      .setName('category')
+      .setDescription('Category yang ingin diubah')
+      .addChannelTypes(ChannelType.GuildCategory)
+      .setRequired(true),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('deskripsi')
+      .setDescription('Instruksi perubahan category untuk AI (opsional)')
+      .setMaxLength(2000),
+  )
+  .addStringOption((opt) =>
+    opt.setName('name').setDescription('Nama category baru (opsional)').setMaxLength(100),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('preset')
+      .setDescription('Preset akses baru (opsional)')
+      .addChoices(...PRESET_CHOICES),
+  )
+  .addRoleOption((opt) =>
+    opt.setName('target_role').setDescription('Role target untuk rule permission (default @everyone)'),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('allow')
+      .setDescription('Daftar permission ALLOW dipisah koma (mis. ViewChannel,SendMessages)'),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('deny')
+      .setDescription('Daftar permission DENY dipisah koma (mis. SendMessages,Connect)'),
+  );
+
+const editChannelBuilder = new SlashCommandBuilder()
+  .setName('edit-channel')
+  .setDescription('Edit channel Discord yang sudah ada lewat opsi manual atau deskripsi AI')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((opt) =>
+    opt
+      .setName('channel')
+      .setDescription('Channel yang ingin diubah')
+      .addChannelTypes(
+        ChannelType.GuildText,
+        ChannelType.GuildVoice,
+        ChannelType.GuildAnnouncement,
+        ChannelType.GuildForum,
+      )
+      .setRequired(true),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('deskripsi')
+      .setDescription('Instruksi perubahan channel untuk AI (opsional)')
+      .setMaxLength(2000),
+  )
+  .addStringOption((opt) =>
+    opt.setName('name').setDescription('Nama channel baru (opsional)').setMaxLength(100),
+  )
+  .addStringOption((opt) =>
+    opt.setName('emoji').setDescription('Ganti emoji awalan channel (opsional)').setMaxLength(16),
+  )
+  .addChannelOption((opt) =>
+    opt
+      .setName('category')
+      .setDescription('Pindahkan ke category lain (opsional)')
+      .addChannelTypes(ChannelType.GuildCategory),
+  )
+  .addBooleanOption((opt) =>
+    opt
+      .setName('remove_category')
+      .setDescription('Keluarkan channel dari category saat ini (opsional)'),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('preset')
+      .setDescription('Preset akses baru (opsional)')
+      .addChoices(...PRESET_CHOICES),
+  )
+  .addRoleOption((opt) =>
+    opt.setName('target_role').setDescription('Role target untuk rule permission (default @everyone)'),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('allow')
+      .setDescription('Daftar permission ALLOW dipisah koma (mis. ViewChannel,SendMessages)'),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('deny')
+      .setDescription('Daftar permission DENY dipisah koma (mis. SendMessages,AddReactions)'),
+  )
+  .addStringOption((opt) =>
+    opt.setName('topic').setDescription('Topik channel baru (khusus Text/Announcement)').setMaxLength(1024),
+  );
+
+export const editCategoryCommand: BotCommand = {
+  name: 'edit-category',
+  toJSON: () => editCategoryBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guild || !interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const { channel, reasoning } = await useCases.manageChannels.edit({
+      guildId: interaction.guildId,
+      channelId: interaction.options.getChannel('category', true).id,
+      everyoneRoleId: interaction.guild.roles.everyone.id,
+      isCategory: true,
+      descriptionPrompt: interaction.options.getString('deskripsi'),
+      name: interaction.options.getString('name'),
+      emoji: null,
+      parentId: null,
+      removeCategory: false,
+      topic: null,
+      preset: interaction.options.getString('preset') as ChannelPreset | null,
+      targetRoleId: interaction.options.getRole('target_role')?.id ?? null,
+      allowRaw: interaction.options.getString('allow'),
+      denyRaw: interaction.options.getString('deny'),
+    });
+
+    await interaction.editReply({
+      embeds: [formatEditedChannelEmbed(channel, reasoning)],
+    });
+  },
+};
+
+export const editChannelCommand: BotCommand = {
+  name: 'edit-channel',
+  toJSON: () => editChannelBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guild || !interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const { channel, reasoning } = await useCases.manageChannels.edit({
+      guildId: interaction.guildId,
+      channelId: interaction.options.getChannel('channel', true).id,
+      everyoneRoleId: interaction.guild.roles.everyone.id,
+      isCategory: false,
+      descriptionPrompt: interaction.options.getString('deskripsi'),
+      name: interaction.options.getString('name'),
+      emoji: interaction.options.getString('emoji'),
+      parentId: interaction.options.getChannel('category')?.id ?? null,
+      removeCategory: interaction.options.getBoolean('remove_category') ?? false,
+      topic: interaction.options.getString('topic'),
+      preset: interaction.options.getString('preset') as ChannelPreset | null,
+      targetRoleId: interaction.options.getRole('target_role')?.id ?? null,
+      allowRaw: interaction.options.getString('allow'),
+      denyRaw: interaction.options.getString('deny'),
+    });
+
+    await interaction.editReply({
+      embeds: [formatEditedChannelEmbed(channel, reasoning)],
     });
   },
 };

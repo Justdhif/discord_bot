@@ -228,33 +228,59 @@ export function formatSetupStatusEmbed(
   );
 }
 
+function formatSingleChannelEmbed(
+  result: CreatedChannelResult,
+  title: string,
+  footerNote: string,
+  reasoning: string | null = null,
+): EmbedBuilder {
+  const targetRef = `<#${result.channelId}>`;
+  const parentRef = result.parentId ? `<#${result.parentId}>` : '`Top-level`';
+  const headerBadge = reasoning
+    ? `${badge(result.kind)} ${badge('ai styled')}`
+    : `${badge(result.kind)}`;
+
+  const lines = [
+    headerBadge,
+    '',
+    `${GLYPHS.pointer} **Target:** ${targetRef} (\`${result.name}\`)`,
+    `${GLYPHS.branch} **Parent Category:** ${parentRef}`,
+  ];
+
+  if (reasoning) {
+    lines.push(`${GLYPHS.branch} **AI Note:** ${reasoning}`);
+  }
+
+  lines.push('', subtext(footerNote));
+  return createThemeEmbed('success', title, GLYPHS.check).setDescription(lines.join('\n'));
+}
+
+export function formatEditedChannelEmbed(
+  result: CreatedChannelResult,
+  reasoning: string | null = null,
+): EmbedBuilder {
+  const title = result.kind === 'category' ? 'Category Updated' : 'Channel Updated';
+  return formatSingleChannelEmbed(
+    result,
+    title,
+    'Perubahan channel/category berhasil diterapkan.',
+    reasoning,
+  );
+}
+
 export function formatCreatedChannelsEmbed(
   results: CreatedChannelResult[],
   reasonings: string[] = [],
 ): EmbedBuilder {
-  const isAi = reasonings.length > 0;
   const first = results[0];
 
   if (results.length === 1 && first) {
-    const targetRef = `<#${first.channelId}>`;
-    const parentRef = first.parentId ? `<#${first.parentId}>` : '`Top-level`';
-    const headerBadge = isAi
-      ? `${badge(first.kind)} ${badge('ai styled')}`
-      : `${badge(first.kind)}`;
-
-    const lines = [
-      headerBadge,
-      '',
-      `${GLYPHS.pointer} **Target:** ${targetRef} (\`${first.name}\`)`,
-      `${GLYPHS.branch} **Parent Category:** ${parentRef}`,
-    ];
-
-    if (reasonings[0]) {
-      lines.push(`${GLYPHS.branch} **AI Note:** ${reasonings[0]}`);
-    }
-
-    lines.push('', subtext('Permission overwrites sudah diterapkan sesuai konfigurasi.'));
-    return createThemeEmbed('success', 'Channel Created', GLYPHS.check).setDescription(lines.join('\n'));
+    return formatSingleChannelEmbed(
+      first,
+      'Channel Created',
+      'Permission overwrites sudah diterapkan sesuai konfigurasi.',
+      reasonings[0] ?? null,
+    );
   }
 
   const lines = [
@@ -281,40 +307,65 @@ export function formatCreatedChannelsEmbed(
   return createThemeEmbed('success', 'Channels Created', GLYPHS.check).setDescription(lines.join('\n'));
 }
 
+function formatSingleRoleEmbed(
+  result: CreatedRoleResult,
+  title: string,
+  footerNote: string,
+  reasoning: string | null = null,
+): EmbedBuilder {
+  const permsSummary =
+    result.permissions.length > 0
+      ? result.permissions.map((p) => `\`${p}\``).join(', ')
+      : '`Default (No extra permissions)`';
+  const colorLabel =
+    result.colorHex !== null
+      ? `\`#${result.colorHex.toString(16).padStart(6, '0').toUpperCase()}\``
+      : '`Default`';
+  const headerBadge = reasoning
+    ? `${badge('role builder')} ${badge('ai styled')}`
+    : `${badge('role builder')}`;
+
+  const lines = [
+    headerBadge,
+    '',
+    `${GLYPHS.pointer} **Role:** <@&${result.roleId}> (\`${result.name}\`)`,
+    `${GLYPHS.branch} **Color:** ${colorLabel}`,
+    `${GLYPHS.branch} **Permissions:** ${permsSummary}`,
+  ];
+
+  if (reasoning) {
+    lines.push(`${GLYPHS.branch} **AI Note:** ${reasoning}`);
+  }
+
+  lines.push('', subtext(footerNote));
+  return createThemeEmbed('success', title, GLYPHS.check).setDescription(lines.join('\n'));
+}
+
+export function formatEditedRoleEmbed(
+  result: CreatedRoleResult,
+  reasoning: string | null = null,
+): EmbedBuilder {
+  return formatSingleRoleEmbed(
+    result,
+    'Role Updated',
+    'Perubahan role berhasil diterapkan.',
+    reasoning,
+  );
+}
+
 export function formatCreatedRolesEmbed(
   results: CreatedRoleResult[],
   reasonings: string[] = [],
 ): EmbedBuilder {
-  const isAi = reasonings.length > 0;
   const first = results[0];
 
   if (results.length === 1 && first) {
-    const permsSummary =
-      first.permissions.length > 0
-        ? first.permissions.map((p) => `\`${p}\``).join(', ')
-        : '`Default (No extra permissions)`';
-    const colorLabel =
-      first.colorHex !== null
-        ? `\`#${first.colorHex.toString(16).padStart(6, '0').toUpperCase()}\``
-        : '`Default`';
-    const headerBadge = isAi
-      ? `${badge('role builder')} ${badge('ai styled')}`
-      : `${badge('role builder')}`;
-
-    const lines = [
-      headerBadge,
-      '',
-      `${GLYPHS.pointer} **Role:** <@&${first.roleId}> (\`${first.name}\`)`,
-      `${GLYPHS.branch} **Color:** ${colorLabel}`,
-      `${GLYPHS.branch} **Permissions:** ${permsSummary}`,
-    ];
-
-    if (reasonings[0]) {
-      lines.push(`${GLYPHS.branch} **AI Note:** ${reasonings[0]}`);
-    }
-
-    lines.push('', subtext('Role siap digunakan atau dipasang ke panel self-role.'));
-    return createThemeEmbed('success', 'Role Created', GLYPHS.check).setDescription(lines.join('\n'));
+    return formatSingleRoleEmbed(
+      first,
+      'Role Created',
+      'Role siap digunakan atau dipasang ke panel self-role.',
+      reasonings[0] ?? null,
+    );
   }
 
   const lines = [

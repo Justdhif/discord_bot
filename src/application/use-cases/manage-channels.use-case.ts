@@ -11,6 +11,7 @@ import {
   formatFixedCategoryName,
   formatFixedChannelName,
   inferChannelEmoji,
+  sanitizeSingleEmoji,
 } from '../validation/channel-naming.js';
 import { requireNonEmptyText } from '../validation/input-guards.js';
 import {
@@ -46,6 +47,28 @@ export interface CleanupServerInput {
   currentChannelId: string | null;
   keepCurrent: boolean | null;
   confirm: boolean;
+}
+
+export interface EditChannelCommandInput {
+  guildId: string;
+  channelId: string;
+  everyoneRoleId: string;
+  isCategory: boolean;
+  descriptionPrompt: string | null;
+  name: string | null;
+  emoji: string | null;
+  parentId: string | null;
+  removeCategory: boolean;
+  topic: string | null;
+  preset: ChannelPreset | null;
+  targetRoleId: string | null;
+  allowRaw: string | null;
+  denyRaw: string | null;
+}
+
+export interface EditChannelOutcome {
+  channel: CreatedChannelResult;
+  reasoning: string | null;
 }
 
 const CATEGORY_KEYWORD_PATTERN = /\b(category|kategori)\b/i;
@@ -118,6 +141,128 @@ export class ManageChannelsUseCase {
       categoryId: input.categoryId,
       keepChannelId,
     });
+  }
+
+  async edit(input: EditChannelCommandInput): Promise<EditChannelOutcome> {
+    const prompt = input.descriptionPrompt?.trim() ?? '';
+    const hasManualAccess =
+      input.preset !== null || Boolean(input.allowRaw?.trim()) || Boolean(input.denyRaw?.trim());
+    const hasChange =
+      prompt.length > 0 ||
+      Boolean(input.name?.trim()) ||
+      Boolean(input.emoji?.trim()) ||
+      input.parentId !== null ||
+      input.removeCategory ||
+      input.topic !== null ||
+      hasManualAccess;
+
+    if (!hasChange) {
+      throw new ValidationError('Pilih minimal satu perubahan yang ingin diterapkan.');
+    }
+
+    const existing = await this.gateway.getChannelSummary(input.guildId, input.channelId);
+    if (input.isCategory && existing.kind !== 'category') {
+      throw new ValidationError('Target yang dipilih bukan category.');
+    }
+    if (!input.isCategory && existing.kind === 'category') {
+      throw new ValidationError('Gunakan `/edit-category` untuk mengedit category.');
+    }
+
+    let nextName: string | undefined;
+    let nextTopic: string | null | undefined;
+    let nextParentId: string | null | undefined =
+      input.removeCategory ? null : input.parentId !== null ? input.parentId : undefined;
+    let nextOverwrites = hasManualAccess
+      ? buildChannelOverwrites({
+          everyoneRoleId: input.everyoneRoleId,
+          preset: input.preset,
+          targetRoleId: input.targetRoleId,
+          allowRaw: input.allowRaw,
+          denyRaw: input.denyRaw,
+        })
+      : undefined;
+    let reasoning: string | null = null;
+
+    if (prompt.length > 0) {
+      const safePrompt = requireNonEmptyText(
+        prompt,
+        input.isCategory ? 'Deskripsi edit category' : 'Deskripsi edit channel',
+        2000,
+      );
+      const context = await this.gateway.getGuildStructureContext(input.guildId);
+      const validRoleIds = new Set([context.everyoneRoleId, ...context.roles.map((r) => r.id)]);
+
+      if (input.isCategory) {
+        const planned = (await this.planner.planCategories(safePrompt, context))[0];
+        if (planned) {
+          const baseCat = input.name?.trim() || planned.name;
+          nextName = formatFixedCategoryName(requireNonEmptyText(baseCat, 'Nama category', 100));
+          if (!nextOverwrites && planned.overwrites.length > 0) {
+            nextOverwrites = sanitizePlannedOverwrites(planned.overwrites, validRoleIds);
+          }
+          reasoning = planned.reasoning;
+        }
+      } else {
+        const planned = (await this.planner.planChannels(safePrompt, context))[0];
+        if (planned) {
+          const baseCh = input.name?.trim() || planned.name;
+          const chosenEmoji = sanitizeSingleEmoji(input.emoji) ?? planned.emoji;
+          nextName = formatFixedChannelName(
+            requireNonEmptyText(baseCh, 'Nama channel', 100),
+            chosenEmoji,
+            existing.kind,
+          );
+          if (input.topic === null && planned.topic && (existing.kind === 'text' || existing.kind === 'announcement')) {
+            nextTopic = planned.topic.trim().slice(0, 1024);
+          }
+          if (
+            nextParentId === undefined &&
+            CATEGORY_KEYWORD_PATTERN.test(safePrompt) &&
+            planned.parentId
+          ) {
+            nextParentId = planned.parentId;
+          }
+          if (!nextOverwrites && planned.overwrites.length > 0) {
+            nextOverwrites = sanitizePlannedOverwrites(planned.overwrites, validRoleIds);
+          }
+          reasoning = planned.reasoning;
+        }
+      }
+    } else if (input.name?.trim() || input.emoji?.trim()) {
+      if (input.isCategory) {
+        const cleanCat = requireNonEmptyText(input.name ?? '', 'Nama category', 100);
+        nextName = formatFixedCategoryName(cleanCat);
+      } else {
+        const baseName = input.name?.trim()
+          ? requireNonEmptyText(input.name, 'Nama channel', 100)
+          : existing.name;
+        const explicitEmoji = input.emoji?.trim() ? sanitizeSingleEmoji(input.emoji) : null;
+        if (input.emoji?.trim() && !explicitEmoji) {
+          throw new ValidationError('Opsi `emoji` harus berupa emoji Unicode standar.');
+        }
+        const chosenEmoji = explicitEmoji ?? (await this.resolveEmoji(baseName, existing.kind as Exclude<ChannelKind, 'category'>));
+        nextName = formatFixedChannelName(baseName, chosenEmoji, existing.kind);
+      }
+    }
+
+    if (input.topic !== null) {
+      if (existing.kind === 'voice' || existing.kind === 'category') {
+        throw new ValidationError('Topik hanya didukung untuk channel Text/Announcement/Forum.');
+      }
+      const trimmedTopic = input.topic.trim();
+      nextTopic = /^(reset|clear|hapus)$/i.test(trimmedTopic) ? null : trimmedTopic.slice(0, 1024);
+    }
+
+    const updated = await this.gateway.editChannel({
+      guildId: input.guildId,
+      channelId: input.channelId,
+      name: nextName,
+      parentId: input.isCategory ? undefined : nextParentId,
+      topic: nextTopic,
+      overwrites: nextOverwrites,
+    });
+
+    return { channel: updated, reasoning };
   }
 
   private async createFromPrompt(

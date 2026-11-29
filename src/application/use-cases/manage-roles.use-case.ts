@@ -40,6 +40,22 @@ export interface PrepareSelfRolePanelInput {
   mode: SelfRolePanelMode;
 }
 
+export interface EditRoleCommandInput {
+  guildId: string;
+  roleId: string;
+  descriptionPrompt: string | null;
+  name: string | null;
+  permissionsRaw: string | null;
+  colorRaw: string | null;
+  hoist: boolean | null;
+  mentionable: boolean | null;
+}
+
+export interface EditRoleOutcome {
+  role: CreatedRoleResult;
+  reasoning: string | null;
+}
+
 export class ManageRolesUseCase {
   constructor(
     private readonly gateway: DiscordGateway,
@@ -108,6 +124,71 @@ export class ManageRolesUseCase {
 
   async ensureBotControlRole(guildId: string): Promise<void> {
     await this.gateway.ensureBotControlRole(guildId);
+  }
+
+  async editRole(input: EditRoleCommandInput): Promise<EditRoleOutcome> {
+    const prompt = input.descriptionPrompt?.trim() ?? '';
+    const hasChange =
+      prompt.length > 0 ||
+      Boolean(input.name?.trim()) ||
+      input.permissionsRaw !== null ||
+      input.colorRaw !== null ||
+      input.hoist !== null ||
+      input.mentionable !== null;
+
+    if (!hasChange) {
+      throw new ValidationError('Isi minimal satu perubahan (`name`, `permissions`, `color`, `hoist`, `mentionable`, atau `deskripsi`).');
+    }
+
+    await this.gateway.ensureManageableRole(input.guildId, input.roleId);
+
+    let nextName: string | undefined;
+    let nextPermissions: string[] | undefined;
+    let nextColorHex: number | null | undefined;
+    let nextHoist: boolean | undefined;
+    let nextMentionable: boolean | undefined;
+    let reasoning: string | null = null;
+
+    if (prompt.length > 0) {
+      const safePrompt = requireNonEmptyText(prompt, 'Deskripsi edit role', 2000);
+      const context = await this.gateway.getGuildStructureContext(input.guildId);
+      const planned = (await this.planner.planRoles(safePrompt, context))[0];
+      if (planned) {
+        nextName = requireNonEmptyText(input.name?.trim() || planned.name, 'Nama role', 100);
+        nextPermissions = parsePermissionList(input.permissionsRaw ?? planned.permissions.join(','));
+        nextColorHex = parseOptionalHexColor(input.colorRaw ?? planned.colorHex);
+        nextHoist = input.hoist ?? planned.hoist;
+        nextMentionable = input.mentionable ?? planned.mentionable;
+        reasoning = planned.reasoning;
+      }
+    } else {
+      if (input.name?.trim()) {
+        nextName = requireNonEmptyText(input.name, 'Nama role', 100);
+      }
+      if (input.permissionsRaw !== null) {
+        nextPermissions = parsePermissionList(input.permissionsRaw);
+      }
+      if (input.colorRaw !== null) {
+        const trimmedColor = input.colorRaw.trim();
+        nextColorHex = /^(reset|default|clear|hapus)$/i.test(trimmedColor)
+          ? null
+          : parseOptionalHexColor(trimmedColor);
+      }
+      if (input.hoist !== null) nextHoist = input.hoist;
+      if (input.mentionable !== null) nextMentionable = input.mentionable;
+    }
+
+    const updated = await this.gateway.editRole({
+      guildId: input.guildId,
+      roleId: input.roleId,
+      name: nextName,
+      permissions: nextPermissions,
+      colorHex: nextColorHex,
+      hoist: nextHoist,
+      mentionable: nextMentionable,
+    });
+
+    return { role: updated, reasoning };
   }
 
   async giveRole(
