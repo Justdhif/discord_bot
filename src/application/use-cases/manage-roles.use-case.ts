@@ -252,6 +252,12 @@ export class ManageRolesUseCase {
     return { role: updated, reasoning };
   }
 
+  async deleteRole(guildId: string, roleId: string): Promise<{ roleId: string; name: string }> {
+    const existing = await this.gateway.ensureManageableRole(guildId, roleId);
+    await this.gateway.deleteRole(guildId, existing.roleId);
+    return { roleId: existing.roleId, name: existing.name };
+  }
+
   async giveRole(
     guildId: string,
     userId: string,

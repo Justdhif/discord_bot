@@ -26,6 +26,8 @@ function createStubGateway(calls: {
   channels: CreateChannelInput[];
   editedRoles?: EditRoleInput[];
   editedChannels?: EditChannelInput[];
+  deletedChannels?: string[];
+  deletedRoles?: string[];
 }): DiscordGateway {
   return {
     async createChannel(input) {
@@ -63,6 +65,9 @@ function createStubGateway(calls: {
           input.parentId === undefined ? 'cat-1' : input.parentId,
       };
     },
+    async deleteChannel(_guildId, channelId) {
+      calls.deletedChannels?.push(channelId);
+    },
     async cleanupChannels() {
       return {
         deletedChannels: 3,
@@ -88,6 +93,9 @@ function createStubGateway(calls: {
         permissions: input.permissions ?? [],
         colorHex: input.colorHex === undefined ? null : input.colorHex,
       };
+    },
+    async deleteRole(_guildId, roleId) {
+      calls.deletedRoles?.push(roleId);
     },
     async ensureBotControlRole() {},
     async assignRole() {
@@ -838,5 +846,64 @@ describe('AI structure planner and prompt use cases', () => {
     assert.ok(capturedPrompt.includes('[EDIT TARGET]'));
     assert.equal(calls.editedChannels[1]?.name, undefined);
     assert.equal(calls.editedChannels[1]?.topic, 'Tempat ngobrol santai bareng member');
+  });
+
+  it('deletes category, channel, and role safely while guarding current channel deletion', async () => {
+    const calls: {
+      roles: CreateRoleInput[];
+      channels: CreateChannelInput[];
+      deletedChannels: string[];
+      deletedRoles: string[];
+    } = {
+      roles: [],
+      channels: [],
+      deletedChannels: [],
+      deletedRoles: [],
+    };
+    const dummyPlanner: StructurePlanner = {
+      async planRoles() {
+        return [];
+      },
+      async planCategories() {
+        return [];
+      },
+      async planChannels() {
+        return [];
+      },
+    };
+    const gateway = createStubGateway(calls);
+    const channelUseCase = new ManageChannelsUseCase(gateway, dummyPlanner);
+    const roleUseCase = new ManageRolesUseCase(gateway, dummySelfRoleRepo, dummyPlanner);
+
+    const deletedCat = await channelUseCase.deleteChannel({
+      guildId: 'g1',
+      channelId: 'cat-1',
+      isCategory: true,
+    });
+    assert.equal(deletedCat.kind, 'category');
+
+    const deletedCh = await channelUseCase.deleteChannel({
+      guildId: 'g1',
+      channelId: 'ch-10',
+      isCategory: false,
+      currentChannelId: 'ch-other',
+    });
+    assert.equal(deletedCh.channelId, 'ch-10');
+
+    await assert.rejects(
+      () =>
+        channelUseCase.deleteChannel({
+          guildId: 'g1',
+          channelId: 'ch-10',
+          isCategory: false,
+          currentChannelId: 'ch-10',
+        }),
+      (err) => err instanceof ValidationError,
+    );
+
+    const deletedRole = await roleUseCase.deleteRole('g1', 'role-5');
+    assert.equal(deletedRole.roleId, 'role-5');
+    assert.deepEqual(calls.deletedChannels, ['cat-1', 'ch-10']);
+    assert.deepEqual(calls.deletedRoles, ['role-5']);
   });
 });

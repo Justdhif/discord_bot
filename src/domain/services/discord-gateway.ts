@@ -135,9 +135,11 @@ export interface DiscordGateway {
   createChannel(input: CreateChannelInput): Promise<CreatedChannelResult>;
   getChannelSummary(guildId: string, channelId: string): Promise<CreatedChannelResult>;
   editChannel(input: EditChannelInput): Promise<CreatedChannelResult>;
+  deleteChannel(guildId: string, channelId: string): Promise<void>;
   cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult>;
   createRole(input: CreateRoleInput): Promise<CreatedRoleResult>;
   editRole(input: EditRoleInput): Promise<CreatedRoleResult>;
+  deleteRole(guildId: string, roleId: string): Promise<void>;
   ensureBotControlRole(guildId: string): Promise<void>;
   assignRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;
   removeRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;

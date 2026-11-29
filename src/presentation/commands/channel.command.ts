@@ -13,6 +13,7 @@ import type {
 import {
   formatCleanupResultEmbed,
   formatCreatedChannelsEmbed,
+  formatDeletedTargetEmbed,
   formatEditedChannelEmbed,
 } from '../formatters/admin.formatter.js';
 import type { BotCommand } from './command-types.js';
@@ -389,6 +390,92 @@ export const editChannelCommand: BotCommand = {
 
     await interaction.editReply({
       embeds: [formatEditedChannelEmbed(channel, reasoning)],
+    });
+  },
+};
+
+const deleteCategoryBuilder = new SlashCommandBuilder()
+  .setName('delete-category')
+  .setDescription('Hapus category Discord yang dipilih')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((opt) =>
+    opt
+      .setName('category')
+      .setDescription('Category yang ingin dihapus')
+      .addChannelTypes(ChannelType.GuildCategory)
+      .setRequired(true),
+  );
+
+const deleteChannelBuilder = new SlashCommandBuilder()
+  .setName('delete-channel')
+  .setDescription('Hapus channel Discord yang dipilih')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((opt) =>
+    opt
+      .setName('channel')
+      .setDescription('Channel yang ingin dihapus')
+      .addChannelTypes(
+        ChannelType.GuildText,
+        ChannelType.GuildVoice,
+        ChannelType.GuildAnnouncement,
+        ChannelType.GuildForum,
+      )
+      .setRequired(true),
+  );
+
+export const deleteCategoryCommand: BotCommand = {
+  name: 'delete-category',
+  toJSON: () => deleteCategoryBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const deleted = await useCases.manageChannels.deleteChannel({
+      guildId: interaction.guildId,
+      channelId: interaction.options.getChannel('category', true).id,
+      isCategory: true,
+    });
+
+    await interaction.editReply({
+      embeds: [
+        formatDeletedTargetEmbed({
+          title: 'Category Deleted',
+          badgeLabel: 'category',
+          name: deleted.name,
+          targetId: deleted.channelId,
+          note: 'Category berhasil dihapus permanen.',
+        }),
+      ],
+    });
+  },
+};
+
+export const deleteChannelCommand: BotCommand = {
+  name: 'delete-channel',
+  toJSON: () => deleteChannelBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const deleted = await useCases.manageChannels.deleteChannel({
+      guildId: interaction.guildId,
+      channelId: interaction.options.getChannel('channel', true).id,
+      isCategory: false,
+      currentChannelId: interaction.channelId,
+    });
+
+    await interaction.editReply({
+      embeds: [
+        formatDeletedTargetEmbed({
+          title: 'Channel Deleted',
+          badgeLabel: deleted.kind,
+          name: deleted.name,
+          targetId: deleted.channelId,
+          note: 'Channel berhasil dihapus permanen.',
+        }),
+      ],
     });
   },
 };

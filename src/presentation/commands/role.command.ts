@@ -9,6 +9,7 @@ import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import {
   formatCreatedRolesEmbed,
+  formatDeletedTargetEmbed,
   formatEditedRoleEmbed,
   formatSelfRolePanelMessage,
 } from '../formatters/admin.formatter.js';
@@ -290,5 +291,40 @@ export const editRoleCommand: BotCommand = {
     });
 
     await interaction.editReply({ embeds: [formatEditedRoleEmbed(role, reasoning)] });
+  },
+};
+
+const deleteRoleBuilder = new SlashCommandBuilder()
+  .setName('delete-role')
+  .setDescription('Hapus role yang dipilih dari server')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+  .setContexts(InteractionContextType.Guild)
+  .addRoleOption((opt) =>
+    opt.setName('role').setDescription('Role yang ingin dihapus').setRequired(true),
+  );
+
+export const deleteRoleCommand: BotCommand = {
+  name: 'delete-role',
+  toJSON: () => deleteRoleBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const deleted = await useCases.manageRoles.deleteRole(
+      interaction.guildId,
+      interaction.options.getRole('role', true).id,
+    );
+
+    await interaction.editReply({
+      embeds: [
+        formatDeletedTargetEmbed({
+          title: 'Role Deleted',
+          badgeLabel: 'role manager',
+          name: deleted.name,
+          targetId: deleted.roleId,
+          note: 'Role berhasil dihapus permanen dari server.',
+        }),
+      ],
+    });
   },
 };

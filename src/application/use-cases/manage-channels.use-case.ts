@@ -72,6 +72,13 @@ export interface EditChannelOutcome {
   reasoning: string | null;
 }
 
+export interface DeleteChannelCommandInput {
+  guildId: string;
+  channelId: string;
+  isCategory: boolean;
+  currentChannelId?: string | null;
+}
+
 const CATEGORY_KEYWORD_PATTERN = /\b(category|kategori)\b/i;
 const CHANNEL_KEYWORD_PATTERN = /\b(channel|channels|text|voice|vc|forum|announcement)\b/i;
 const SYNC_ACTION_PATTERN =
@@ -182,6 +189,25 @@ export class ManageChannelsUseCase {
       categoryId: input.categoryId,
       keepChannelId,
     });
+  }
+
+  async deleteChannel(input: DeleteChannelCommandInput): Promise<CreatedChannelResult> {
+    const existing = await this.gateway.getChannelSummary(input.guildId, input.channelId);
+
+    if (input.isCategory && existing.kind !== 'category') {
+      throw new ValidationError('Target yang dipilih bukan category.');
+    }
+    if (!input.isCategory && existing.kind === 'category') {
+      throw new ValidationError('Gunakan `/delete-category` untuk menghapus category.');
+    }
+    if (!input.isCategory && input.currentChannelId && input.currentChannelId === input.channelId) {
+      throw new ValidationError(
+        'Jalankan `/delete-channel` dari channel lain agar balasan konfirmasi bot tetap terkirim.',
+      );
+    }
+
+    await this.gateway.deleteChannel(input.guildId, input.channelId);
+    return existing;
   }
 
   async edit(input: EditChannelCommandInput): Promise<EditChannelOutcome> {

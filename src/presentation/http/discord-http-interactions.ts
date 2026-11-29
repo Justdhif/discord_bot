@@ -38,6 +38,7 @@ import {
   formatCleanupResultEmbed,
   formatCreatedChannelsEmbed,
   formatCreatedRolesEmbed,
+  formatDeletedTargetEmbed,
   formatEditedChannelEmbed,
   formatEditedRoleEmbed,
   formatKickEmbed,
@@ -433,6 +434,29 @@ async function handleChatCommand(
     return { embeds: [formatEditedChannelEmbed(channel, reasoning).toJSON()] };
   }
 
+  if (commandName === 'delete-category' || commandName === 'delete-channel') {
+    const isCategory = commandName === 'delete-category';
+    const deleted = await useCases.manageChannels.deleteChannel({
+      guildId,
+      channelId: options.getRequiredSnowflake(isCategory ? 'category' : 'channel'),
+      isCategory,
+      currentChannelId: interaction.channel_id ?? null,
+    });
+    return {
+      embeds: [
+        formatDeletedTargetEmbed({
+          title: isCategory ? 'Category Deleted' : 'Channel Deleted',
+          badgeLabel: isCategory ? 'category' : deleted.kind,
+          name: deleted.name,
+          targetId: deleted.channelId,
+          note: isCategory
+            ? 'Category berhasil dihapus permanen.'
+            : 'Channel berhasil dihapus permanen.',
+        }).toJSON(),
+      ],
+    };
+  }
+
   if (commandName === 'cleanup-server') {
     const result = await useCases.manageChannels.cleanup({
       guildId,
@@ -472,6 +496,24 @@ async function handleChatCommand(
       mentionable: options.getBoolean('mentionable'),
     });
     return { embeds: [formatEditedRoleEmbed(role, reasoning).toJSON()] };
+  }
+
+  if (commandName === 'delete-role') {
+    const deleted = await useCases.manageRoles.deleteRole(
+      guildId,
+      options.getRequiredSnowflake('role'),
+    );
+    return {
+      embeds: [
+        formatDeletedTargetEmbed({
+          title: 'Role Deleted',
+          badgeLabel: 'role manager',
+          name: deleted.name,
+          targetId: deleted.roleId,
+          note: 'Role berhasil dihapus permanen dari server.',
+        }).toJSON(),
+      ],
+    };
   }
 
   if (commandName === 'give-role' || commandName === 'take-role') {

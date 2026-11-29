@@ -230,6 +230,37 @@ export class DiscordGuildGateway implements DiscordGateway {
     }
   }
 
+  async deleteChannel(guildId: string, channelId: string): Promise<void> {
+    const guild = await this.fetchGuild(guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      throw new PermissionError('Bot membutuhkan permission `Manage Channels` untuk menghapus channel/category.');
+    }
+
+    const channel =
+      guild.channels.cache.get(channelId) ??
+      (await guild.channels.fetch(channelId).catch(() => null));
+    if (!channel) {
+      throw new NotFoundError('Channel atau category tidak ditemukan.');
+    }
+
+    const protectedIds = new Set(
+      [guild.rulesChannelId, guild.publicUpdatesChannelId, guild.safetyAlertsChannelId].filter(
+        (id): id is string => Boolean(id),
+      ),
+    );
+    if (protectedIds.has(channel.id)) {
+      throw new ValidationError('Channel sistem Community Discord tidak dapat dihapus.');
+    }
+
+    try {
+      await channel.delete('Delete command executed by admin');
+    } catch (error) {
+      throw this.mapChannelError(error);
+    }
+  }
+
   private channelTypeToKind(type: ChannelType): ChannelKind {
     if (type === ChannelType.GuildCategory) return 'category';
     if (type === ChannelType.GuildVoice || type === ChannelType.GuildStageVoice) return 'voice';
@@ -422,6 +453,21 @@ export class DiscordGuildGateway implements DiscordGateway {
         throw new PermissionError(
           'Bot tidak memiliki izin yang cukup untuk mengubah role dengan permission tersebut.',
         );
+      }
+      throw error;
+    }
+  }
+
+  async deleteRole(guildId: string, roleId: string): Promise<void> {
+    const guild = await this.fetchGuild(guildId);
+    const botMember = await this.fetchBotMember(guild);
+    const role = await this.fetchManageableRole(guild, botMember, roleId);
+
+    try {
+      await role.delete('Delete role command executed by admin');
+    } catch (error) {
+      if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
+        throw new PermissionError('Bot tidak memiliki izin yang cukup untuk menghapus role ini.');
       }
       throw error;
     }

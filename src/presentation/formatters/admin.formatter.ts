@@ -579,3 +579,22 @@ export function formatCleanupResultEmbed(result: CleanupChannelsResult): EmbedBu
     ].join('\n'),
   );
 }
+
+export function formatDeletedTargetEmbed(params: {
+  title: string;
+  badgeLabel: string;
+  name: string;
+  targetId: string;
+  note: string;
+}): EmbedBuilder {
+  return createThemeEmbed('success', params.title, GLYPHS.check).setDescription(
+    [
+      badge(params.badgeLabel),
+      '',
+      `${GLYPHS.pointer} **Deleted:** \`${params.name}\``,
+      `${GLYPHS.branch} **Target ID:** \`${params.targetId}\``,
+      '',
+      subtext(params.note),
+    ].join('\n'),
+  );
+}

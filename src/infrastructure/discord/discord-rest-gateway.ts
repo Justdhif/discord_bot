@@ -245,6 +245,33 @@ export class DiscordRestGateway implements DiscordGateway {
     }
   }
 
+  async deleteChannel(guildId: string, channelId: string): Promise<void> {
+    const { permissions } = await this.fetchBotPermissions(guildId);
+    this.assertPermission(
+      permissions,
+      PermissionFlagsBits.ManageChannels,
+      'Bot membutuhkan permission `Manage Channels` untuk menghapus channel/category.',
+    );
+
+    const guild = (await this.rest.get(Routes.guild(guildId))) as APIGuild;
+    const protectedIds = new Set(
+      [guild.rules_channel_id, guild.public_updates_channel_id, guild.safety_alerts_channel_id].filter(
+        (id): id is string => Boolean(id),
+      ),
+    );
+    if (protectedIds.has(channelId)) {
+      throw new ValidationError('Channel sistem Community Discord tidak dapat dihapus.');
+    }
+
+    try {
+      await this.rest.delete(Routes.channel(channelId), {
+        reason: 'Delete command executed by admin',
+      });
+    } catch (error) {
+      throw this.mapChannelError(error);
+    }
+  }
+
   private channelTypeToKind(type: ChannelType): ChannelKind {
     if (type === ChannelType.GuildCategory) return 'category';
     if (type === ChannelType.GuildVoice || type === ChannelType.GuildStageVoice) return 'voice';
@@ -447,6 +474,20 @@ export class DiscordRestGateway implements DiscordGateway {
         throw new PermissionError(
           'Bot tidak memiliki izin yang cukup untuk mengubah role dengan permission tersebut.',
         );
+      }
+      throw error;
+    }
+  }
+
+  async deleteRole(guildId: string, roleId: string): Promise<void> {
+    await this.ensureManageableRole(guildId, roleId);
+    try {
+      await this.rest.delete(Routes.guildRole(guildId, roleId), {
+        reason: 'Delete role command executed by admin',
+      });
+    } catch (error) {
+      if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
+        throw new PermissionError('Bot tidak memiliki izin yang cukup untuk menghapus role ini.');
       }
       throw error;
     }
