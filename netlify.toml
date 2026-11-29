@@ -4,6 +4,9 @@
   command = "npm run build"
   publish = "public"
 
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "GROQ_MODEL,GEMINI_MODEL"
+
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
