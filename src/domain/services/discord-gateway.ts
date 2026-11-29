@@ -61,9 +61,27 @@ export interface CreatedStatsChannels {
   botsChannelId: string;
 }
 
+export type CleanupScope = 'all' | 'channels' | 'categories';
+
+export interface CleanupChannelsInput {
+  guildId: string;
+  scope: CleanupScope;
+  categoryId: string | null;
+  keepChannelId: string | null;
+}
+
+export interface CleanupChannelsResult {
+  deletedChannels: number;
+  deletedCategories: number;
+  skippedCount: number;
+  keptCurrentChannel: boolean;
+}
+
 export interface DiscordGateway {
   createChannel(input: CreateChannelInput): Promise<CreatedChannelResult>;
+  cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult>;
   createRole(input: CreateRoleInput): Promise<CreatedRoleResult>;
+  ensureBotControlRole(guildId: string): Promise<void>;
   assignRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;
   removeRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;
   toggleRole(guildId: string, userId: string, roleId: string, reason: string): Promise<'added' | 'removed'>;

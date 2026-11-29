@@ -73,6 +73,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
   });
 
   it('executes HTTP chat commands, enforces permissions, and handles components', async () => {
+    let ensuredBotRoleForGuild: string | null = null;
     const useCases = {
       configureGuild: {
         async setupServerStats() {
@@ -85,6 +86,11 @@ describe('Netlify HTTP interactions & signature verification', () => {
             },
             counts: { totalMembers: 42 },
           };
+        },
+      },
+      manageRoles: {
+        async ensureBotControlRole(guildId: string) {
+          ensuredBotRoleForGuild = guildId;
         },
       },
       verifyMember: {
@@ -124,6 +130,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
 
     const okRes = await executeHttpInteraction(adminInteraction, { rest, useCases });
     assert.equal(okRes.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Created'));
+    assert.equal(ensuredBotRoleForGuild, 'g1');
 
     const nonAdminInteraction = {
       ...adminInteraction,

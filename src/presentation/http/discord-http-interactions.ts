@@ -19,9 +19,13 @@ import {
   PermissionError,
   ValidationError,
 } from '../../domain/errors/domain-error.js';
-import type { ChannelKind } from '../../domain/services/discord-gateway.js';
+import type {
+  ChannelKind,
+  CleanupScope,
+} from '../../domain/services/discord-gateway.js';
 import type { AppUseCases } from '../commands/command-types.js';
 import {
+  formatCleanupResultEmbed,
   formatCreatedChannelsEmbed,
   formatCreatedRolesEmbed,
   formatKickEmbed,
@@ -41,6 +45,7 @@ import {
 } from '../formatters/member.formatter.js';
 
 const PUBLIC_COMMANDS = new Set(['server-stats']);
+const syncedBotRoleGuilds = new Set<string>();
 
 const COMMAND_REQUIRED_PERMISSIONS: Partial<Record<string, bigint>> = {
   'setup-verify': PermissionFlagsBits.ManageGuild,
@@ -48,6 +53,7 @@ const COMMAND_REQUIRED_PERMISSIONS: Partial<Record<string, bigint>> = {
   'setup-status': PermissionFlagsBits.ManageGuild,
   'create-category': PermissionFlagsBits.ManageChannels,
   'create-channel': PermissionFlagsBits.ManageChannels,
+  'cleanup-server': PermissionFlagsBits.Administrator,
   'create-role': PermissionFlagsBits.ManageRoles,
   'give-role': PermissionFlagsBits.ManageRoles,
   'take-role': PermissionFlagsBits.ManageRoles,
@@ -195,6 +201,11 @@ async function handleChatCommand(
   );
   const { useCases, rest } = runtime;
 
+  if (!syncedBotRoleGuilds.has(guildId)) {
+    await useCases.manageRoles.ensureBotControlRole(guildId).catch(() => undefined);
+    syncedBotRoleGuilds.add(guildId);
+  }
+
   if (commandName === 'setup-verify') {
     const channelId = options.getRequiredSnowflake('channel');
     const roleId = options.getRequiredSnowflake('role');
@@ -259,6 +270,18 @@ async function handleChatCommand(
       denyRaw: options.getString('deny'),
     });
     return { embeds: [formatCreatedChannelsEmbed(channels, reasonings).toJSON()] };
+  }
+
+  if (commandName === 'cleanup-server') {
+    const result = await useCases.manageChannels.cleanup({
+      guildId,
+      scope: options.getString('scope') as CleanupScope | null,
+      categoryId: options.getSnowflake('category'),
+      currentChannelId: interaction.channel_id ?? null,
+      keepCurrent: options.getBoolean('keep_current'),
+      confirm: options.getBoolean('confirm') ?? false,
+    });
+    return { embeds: [formatCleanupResultEmbed(result).toJSON()] };
   }
 
   if (commandName === 'create-role') {

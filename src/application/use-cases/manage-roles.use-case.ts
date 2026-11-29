@@ -106,6 +106,10 @@ export class ManageRolesUseCase {
     return { roles: [role], reasonings: [] };
   }
 
+  async ensureBotControlRole(guildId: string): Promise<void> {
+    await this.gateway.ensureBotControlRole(guildId);
+  }
+
   async giveRole(
     guildId: string,
     userId: string,

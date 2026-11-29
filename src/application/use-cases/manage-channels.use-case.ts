@@ -1,6 +1,8 @@
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type {
   ChannelKind,
+  CleanupChannelsResult,
+  CleanupScope,
   CreatedChannelResult,
   DiscordGateway,
 } from '../../domain/services/discord-gateway.js';
@@ -30,6 +32,15 @@ export interface CreateChannelCommandInput {
 export interface CreateChannelsOutcome {
   channels: CreatedChannelResult[];
   reasonings: string[];
+}
+
+export interface CleanupServerInput {
+  guildId: string;
+  scope: CleanupScope | null;
+  categoryId: string | null;
+  currentChannelId: string | null;
+  keepCurrent: boolean | null;
+  confirm: boolean;
 }
 
 const CATEGORY_KEYWORD_PATTERN = /\b(category|kategori)\b/i;
@@ -80,6 +91,24 @@ export class ManageChannelsUseCase {
     });
 
     return { channels: [channel], reasonings: [] };
+  }
+
+  async cleanup(input: CleanupServerInput): Promise<CleanupChannelsResult> {
+    if (!input.confirm) {
+      throw new ValidationError(
+        'Aktifkan `confirm: True` untuk mengonfirmasi penghapusan channel/category secara permanen.',
+      );
+    }
+
+    const scope: CleanupScope = input.scope ?? 'all';
+    const keepChannelId = (input.keepCurrent ?? true) ? input.currentChannelId : null;
+
+    return this.gateway.cleanupChannels({
+      guildId: input.guildId,
+      scope,
+      categoryId: input.categoryId,
+      keepChannelId,
+    });
   }
 
   private async createFromPrompt(

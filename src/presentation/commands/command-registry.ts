@@ -1,5 +1,6 @@
 import { REST, Routes } from 'discord.js';
 import {
+  cleanupServerCommand,
   createCategoryCommand,
   createChannelCommand,
 } from './channel.command.js';
@@ -24,6 +25,7 @@ export const BOT_COMMANDS: BotCommand[] = [
   setupStatusCommand,
   createCategoryCommand,
   createChannelCommand,
+  cleanupServerCommand,
   createRoleCommand,
   giveRoleCommand,
   takeRoleCommand,

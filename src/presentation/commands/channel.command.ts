@@ -6,8 +6,14 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import type { ChannelPreset } from '../../application/validation/permission-parser.js';
-import type { ChannelKind } from '../../domain/services/discord-gateway.js';
-import { formatCreatedChannelsEmbed } from '../formatters/admin.formatter.js';
+import type {
+  ChannelKind,
+  CleanupScope,
+} from '../../domain/services/discord-gateway.js';
+import {
+  formatCleanupResultEmbed,
+  formatCreatedChannelsEmbed,
+} from '../formatters/admin.formatter.js';
 import type { BotCommand } from './command-types.js';
 
 const PRESET_CHOICES = [
@@ -157,6 +163,61 @@ export const createChannelCommand: BotCommand = {
 
     await interaction.editReply({
       embeds: [formatCreatedChannelsEmbed(channels, reasonings)],
+    });
+  },
+};
+
+const cleanupServerBuilder = new SlashCommandBuilder()
+  .setName('cleanup-server')
+  .setDescription('Hapus channel dan category di server secara massal (khusus Administrator)')
+  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+  .setContexts(InteractionContextType.Guild)
+  .addBooleanOption((opt) =>
+    opt
+      .setName('confirm')
+      .setDescription('Konfirmasi penghapusan permanen channel/category (pilih True untuk lanjut)')
+      .setRequired(true),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('scope')
+      .setDescription('Target yang dihapus (default: Semua Channel & Category)')
+      .addChoices(
+        { name: 'Semua Channel & Category', value: 'all' },
+        { name: 'Hanya Channel (pertahankan category)', value: 'channels' },
+        { name: 'Hanya Category', value: 'categories' },
+      ),
+  )
+  .addChannelOption((opt) =>
+    opt
+      .setName('category')
+      .setDescription('Batasi cleanup hanya untuk category ini (opsional)')
+      .addChannelTypes(ChannelType.GuildCategory),
+  )
+  .addBooleanOption((opt) =>
+    opt
+      .setName('keep_current')
+      .setDescription('Pertahankan channel tempat command ini dijalankan (default: True)'),
+  );
+
+export const cleanupServerCommand: BotCommand = {
+  name: 'cleanup-server',
+  toJSON: () => cleanupServerBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const result = await useCases.manageChannels.cleanup({
+      guildId: interaction.guildId,
+      scope: interaction.options.getString('scope') as CleanupScope | null,
+      categoryId: interaction.options.getChannel('category')?.id ?? null,
+      currentChannelId: interaction.channelId,
+      keepCurrent: interaction.options.getBoolean('keep_current'),
+      confirm: interaction.options.getBoolean('confirm', true),
+    });
+
+    await interaction.editReply({
+      embeds: [formatCleanupResultEmbed(result)],
     });
   },
 };

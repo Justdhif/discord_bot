@@ -16,6 +16,7 @@ import type {
   SelfRolePanelMode,
 } from '../../domain/entities/self-role-panel.js';
 import type {
+  CleanupChannelsResult,
   CreatedChannelResult,
   CreatedRoleResult,
   GuildCountsSnapshot,
@@ -343,6 +344,25 @@ export function formatBotPresenceEmbed(config: BotPresenceConfig): EmbedBuilder 
       `${GLYPHS.branch} **Aktivitas:** ${activityValue}`,
       '',
       subtext('Status tersimpan di database dan otomatis dipulihkan saat bot restart.'),
+    ].join('\n'),
+  );
+}
+
+export function formatCleanupResultEmbed(result: CleanupChannelsResult): EmbedBuilder {
+  const totalDeleted = result.deletedChannels + result.deletedCategories;
+  const note = result.keptCurrentChannel
+    ? 'Channel saat ini dipertahankan agar riwayat perintah tetap terbaca.'
+    : 'Cleanup selesai dijalankan sesuai cakupan yang dipilih.';
+
+  return createThemeEmbed('success', 'Server Cleanup Complete', GLYPHS.check).setDescription(
+    [
+      `${badge('cleanup')} ${badge(`${totalDeleted} deleted`)}`,
+      '',
+      `${GLYPHS.pointer} **Channel Dihapus:** \`${result.deletedChannels}\``,
+      `${GLYPHS.branch} **Category Dihapus:** \`${result.deletedCategories}\``,
+      `${GLYPHS.branch} **Dilewati / Terproteksi:** \`${result.skippedCount}\``,
+      '',
+      subtext(note),
     ].join('\n'),
   );
 }

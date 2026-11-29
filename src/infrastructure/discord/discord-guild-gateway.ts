@@ -22,6 +22,8 @@ import {
 } from '../../domain/errors/domain-error.js';
 import type {
   ChannelKind,
+  CleanupChannelsInput,
+  CleanupChannelsResult,
   CreateChannelInput,
   CreatedChannelResult,
   CreatedRoleResult,
@@ -33,6 +35,8 @@ import type {
 import type { GuildStructureContext } from '../../domain/services/structure-planner.js';
 
 const STATS_RENAME_COOLDOWN_MS = 330_000;
+const BOT_CONTROL_ROLE_NAME = 'botdc';
+const BOT_CONTROL_ROLE_COLOR = 0x38bdf8;
 
 const ACTIVITY_TYPE_MAP: Record<BotActivityKind, ActivityType> = {
   playing: ActivityType.Playing,
@@ -99,6 +103,128 @@ export class DiscordGuildGateway implements DiscordGateway {
       kind: input.kind,
       parentId: created.parentId ?? null,
     };
+  }
+
+  async cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult> {
+    const guild = await this.fetchGuild(input.guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      throw new PermissionError('Bot membutuhkan permission `Manage Channels` untuk cleanup channel/category.');
+    }
+
+    const allChannels = await guild.channels.fetch();
+    if (input.categoryId) {
+      const targetCat = allChannels.get(input.categoryId);
+      if (!targetCat || targetCat.type !== ChannelType.GuildCategory) {
+        throw new ValidationError('Category tujuan tidak ditemukan atau bukan category.');
+      }
+    }
+
+    const protectedIds = new Set(
+      [guild.rulesChannelId, guild.publicUpdatesChannelId, guild.safetyAlertsChannelId].filter(
+        (id): id is string => Boolean(id),
+      ),
+    );
+
+    const regularTargets = [];
+    const categoryTargets = [];
+    let skippedCount = 0;
+    let keptCurrentChannel = false;
+
+    for (const channel of allChannels.values()) {
+      if (!channel) continue;
+      if ('isThread' in channel && channel.isThread()) continue;
+
+      const isCategory = channel.type === ChannelType.GuildCategory;
+      if (isCategory) {
+        if (input.scope === 'channels') continue;
+        if (input.categoryId && channel.id !== input.categoryId) continue;
+      } else {
+        if (input.scope === 'categories') continue;
+        if (input.categoryId && channel.parentId !== input.categoryId) continue;
+      }
+
+      if (input.keepChannelId && channel.id === input.keepChannelId) {
+        keptCurrentChannel = true;
+        continue;
+      }
+      if (protectedIds.has(channel.id)) {
+        skippedCount += 1;
+        continue;
+      }
+
+      if (isCategory) {
+        categoryTargets.push(channel);
+      } else {
+        regularTargets.push(channel);
+      }
+    }
+
+    let deletedChannels = 0;
+    for (const channel of regularTargets) {
+      try {
+        await channel.delete('Cleanup server command');
+        deletedChannels += 1;
+      } catch {
+        skippedCount += 1;
+      }
+    }
+
+    let deletedCategories = 0;
+    for (const category of categoryTargets) {
+      try {
+        await category.delete('Cleanup server command');
+        deletedCategories += 1;
+      } catch {
+        skippedCount += 1;
+      }
+    }
+
+    return {
+      deletedChannels,
+      deletedCategories,
+      skippedCount,
+      keptCurrentChannel,
+    };
+  }
+
+  async ensureBotControlRole(guildId: string): Promise<void> {
+    const guild = await this.fetchGuild(guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      return;
+    }
+
+    const roles = await guild.roles.fetch();
+    let botRole = roles.find(
+      (r) => !r.managed && r.name.toLowerCase() === BOT_CONTROL_ROLE_NAME,
+    );
+
+    const desiredPermissions = botMember.permissions.has(PermissionFlagsBits.Administrator)
+      ? [PermissionFlagsBits.Administrator]
+      : botMember.permissions.toArray();
+
+    if (!botRole) {
+      botRole = await guild.roles.create({
+        name: BOT_CONTROL_ROLE_NAME,
+        permissions: desiredPermissions,
+        colors: { primaryColor: BOT_CONTROL_ROLE_COLOR },
+        hoist: false,
+        mentionable: false,
+        reason: 'Auto-provision bot control role',
+      });
+    }
+
+    if (!botMember.roles.cache.has(botRole.id)) {
+      await botMember.roles.add(botRole, 'Auto-assign bot control role');
+    }
+
+    const botHighest = botMember.roles.highest.position;
+    if (botHighest > 1 && botRole.position < botHighest - 1) {
+      await botRole.setPosition(botHighest - 1).catch(() => undefined);
+    }
   }
 
   async createRole(input: CreateRoleInput): Promise<CreatedRoleResult> {

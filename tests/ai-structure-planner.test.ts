@@ -29,6 +29,14 @@ function createStubGateway(calls: {
         parentId: input.parentId,
       };
     },
+    async cleanupChannels() {
+      return {
+        deletedChannels: 3,
+        deletedCategories: 1,
+        skippedCount: 0,
+        keptCurrentChannel: true,
+      };
+    },
     async createRole(input) {
       calls.roles.push(input);
       return {
@@ -38,6 +46,7 @@ function createStubGateway(calls: {
         colorHex: input.colorHex,
       };
     },
+    async ensureBotControlRole() {},
     async assignRole() {
       return true;
     },
@@ -313,6 +322,50 @@ describe('AI structure planner and prompt use cases', () => {
 
     assert.equal(categoryOnly.channels.length, 1);
     assert.equal(categoryOnly.channels[0]?.kind, 'category');
+  });
+
+  it('requires confirm=true before running server channel cleanup', async () => {
+    const calls: { roles: CreateRoleInput[]; channels: CreateChannelInput[] } = {
+      roles: [],
+      channels: [],
+    };
+    const dummyPlanner: StructurePlanner = {
+      async planRoles() {
+        return [];
+      },
+      async planCategories() {
+        return [];
+      },
+      async planChannels() {
+        return [];
+      },
+    };
+
+    const useCase = new ManageChannelsUseCase(createStubGateway(calls), dummyPlanner);
+    await assert.rejects(
+      () =>
+        useCase.cleanup({
+          guildId: 'g1',
+          scope: 'all',
+          categoryId: null,
+          currentChannelId: 'ch-1',
+          keepCurrent: true,
+          confirm: false,
+        }),
+      (err) => err instanceof ValidationError,
+    );
+
+    const outcome = await useCase.cleanup({
+      guildId: 'g1',
+      scope: 'all',
+      categoryId: null,
+      currentChannelId: 'ch-1',
+      keepCurrent: true,
+      confirm: true,
+    });
+    assert.equal(outcome.deletedChannels, 3);
+    assert.equal(outcome.deletedCategories, 1);
+    assert.equal(outcome.keptCurrentChannel, true);
   });
 
   it('parses both array and items-wrapped Groq JSON and rejects empty/missing names', async () => {

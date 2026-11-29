@@ -111,12 +111,14 @@ export function registerEvents(
 
     for (const guild of readyClient.guilds.cache.values()) {
       await inviteCache.syncGuild(guild);
+      await useCases.manageRoles.ensureBotControlRole(guild.id).catch(() => undefined);
     }
     console.log(`Ready as ${readyClient.user.tag} across ${readyClient.guilds.cache.size} guild(s).`);
   });
 
   client.on(Events.GuildCreate, async (guild) => {
     await inviteCache.syncGuild(guild);
+    await useCases.manageRoles.ensureBotControlRole(guild.id).catch(() => undefined);
   });
 
   client.on(Events.InviteCreate, (invite) => {

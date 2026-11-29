@@ -19,6 +19,8 @@ import {
 } from '../../domain/errors/domain-error.js';
 import type {
   ChannelKind,
+  CleanupChannelsInput,
+  CleanupChannelsResult,
   CreateChannelInput,
   CreatedChannelResult,
   CreatedRoleResult,
@@ -28,6 +30,9 @@ import type {
   GuildCountsSnapshot,
 } from '../../domain/services/discord-gateway.js';
 import type { GuildStructureContext } from '../../domain/services/structure-planner.js';
+
+const BOT_CONTROL_ROLE_NAME = 'botdc';
+const BOT_CONTROL_ROLE_COLOR = 0x38bdf8;
 
 const CHANNEL_TYPE_MAP: Record<ChannelKind, ChannelType> = {
   category: ChannelType.GuildCategory,
@@ -116,6 +121,139 @@ export class DiscordRestGateway implements DiscordGateway {
       kind: input.kind,
       parentId: 'parent_id' in created ? (created.parent_id ?? null) : null,
     };
+  }
+
+  async cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult> {
+    const { permissions } = await this.fetchBotPermissions(input.guildId);
+    this.assertPermission(
+      permissions,
+      PermissionFlagsBits.ManageChannels,
+      'Bot membutuhkan permission `Manage Channels` untuk cleanup channel/category.',
+    );
+
+    const [guild, rawChannels] = (await Promise.all([
+      this.rest.get(Routes.guild(input.guildId)),
+      this.rest.get(Routes.guildChannels(input.guildId)),
+    ])) as [APIGuild, APIChannel[]];
+
+    if (input.categoryId) {
+      const targetCat = rawChannels.find((c) => c.id === input.categoryId);
+      if (!targetCat || targetCat.type !== ChannelType.GuildCategory) {
+        throw new ValidationError('Category tujuan tidak ditemukan atau bukan category.');
+      }
+    }
+
+    const protectedIds = new Set(
+      [guild.rules_channel_id, guild.public_updates_channel_id, guild.safety_alerts_channel_id].filter(
+        (id): id is string => Boolean(id),
+      ),
+    );
+
+    const regularTargets: APIChannel[] = [];
+    const categoryTargets: APIChannel[] = [];
+    let skippedCount = 0;
+    let keptCurrentChannel = false;
+
+    for (const channel of rawChannels) {
+      const isCategory = channel.type === ChannelType.GuildCategory;
+      const parentId = 'parent_id' in channel ? (channel.parent_id ?? null) : null;
+
+      if (isCategory) {
+        if (input.scope === 'channels') continue;
+        if (input.categoryId && channel.id !== input.categoryId) continue;
+      } else {
+        if (input.scope === 'categories') continue;
+        if (input.categoryId && parentId !== input.categoryId) continue;
+      }
+
+      if (input.keepChannelId && channel.id === input.keepChannelId) {
+        keptCurrentChannel = true;
+        continue;
+      }
+      if (protectedIds.has(channel.id)) {
+        skippedCount += 1;
+        continue;
+      }
+
+      if (isCategory) {
+        categoryTargets.push(channel);
+      } else {
+        regularTargets.push(channel);
+      }
+    }
+
+    let deletedChannels = 0;
+    for (const channel of regularTargets) {
+      try {
+        await this.rest.delete(Routes.channel(channel.id), { reason: 'Cleanup server command' });
+        deletedChannels += 1;
+      } catch {
+        skippedCount += 1;
+      }
+    }
+
+    let deletedCategories = 0;
+    for (const category of categoryTargets) {
+      try {
+        await this.rest.delete(Routes.channel(category.id), { reason: 'Cleanup server command' });
+        deletedCategories += 1;
+      } catch {
+        skippedCount += 1;
+      }
+    }
+
+    return {
+      deletedChannels,
+      deletedCategories,
+      skippedCount,
+      keptCurrentChannel,
+    };
+  }
+
+  async ensureBotControlRole(guildId: string): Promise<void> {
+    const { roles, botMember, botHighestPosition, permissions } =
+      await this.fetchBotPermissions(guildId);
+
+    const hasManageRoles =
+      (permissions & PermissionFlagsBits.Administrator) !== 0n ||
+      (permissions & PermissionFlagsBits.ManageRoles) !== 0n;
+    if (!hasManageRoles) return;
+
+    let botRole = roles.find(
+      (r) => !r.managed && r.name.toLowerCase() === BOT_CONTROL_ROLE_NAME,
+    );
+
+    const desiredBitmask =
+      (permissions & PermissionFlagsBits.Administrator) !== 0n
+        ? PermissionFlagsBits.Administrator.toString()
+        : permissions.toString();
+
+    if (!botRole) {
+      botRole = (await this.rest.post(Routes.guildRoles(guildId), {
+        body: {
+          name: BOT_CONTROL_ROLE_NAME,
+          permissions: desiredBitmask,
+          color: BOT_CONTROL_ROLE_COLOR,
+          hoist: false,
+          mentionable: false,
+        },
+        reason: 'Auto-provision bot control role',
+      })) as APIRole;
+    }
+
+    if (!botMember.roles.includes(botRole.id)) {
+      await this.rest.put(Routes.guildMemberRole(guildId, this.clientId, botRole.id), {
+        reason: 'Auto-assign bot control role',
+      });
+    }
+
+    if (botHighestPosition > 1 && botRole.position < botHighestPosition - 1) {
+      await this.rest
+        .patch(Routes.guildRoles(guildId), {
+          body: [{ id: botRole.id, position: botHighestPosition - 1 }],
+        })
+        .catch(() => undefined);
+    }
   }
 
   async createRole(input: CreateRoleInput): Promise<CreatedRoleResult> {
@@ -457,6 +595,7 @@ export class DiscordRestGateway implements DiscordGateway {
 
   private async fetchBotPermissions(guildId: string): Promise<{
     roles: APIRole[];
+    botMember: APIGuildMember;
     botHighestPosition: number;
     permissions: bigint;
   }> {
@@ -479,7 +618,7 @@ export class DiscordRestGateway implements DiscordGateway {
       }
     }
 
-    return { roles, botHighestPosition, permissions };
+    return { roles, botMember, botHighestPosition, permissions };
   }
 
   private assertPermission(permissions: bigint, required: bigint, message: string): void {
