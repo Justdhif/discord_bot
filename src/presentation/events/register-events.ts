@@ -241,7 +241,7 @@ export function registerEvents(
         if (shouldUpdate) {
           await interaction.deferUpdate();
         } else {
-          await interaction.deferReply();
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         }
 
         const values = interaction.isButton() ? [] : interaction.values;

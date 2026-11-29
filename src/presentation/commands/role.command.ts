@@ -1,6 +1,7 @@
 import {
   ChannelType,
   InteractionContextType,
+  MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
@@ -105,7 +106,7 @@ export const createRoleCommand: BotCommand = {
   toJSON: () => createRoleBuilder.toJSON(),
   async execute(interaction, useCases) {
     if (!interaction.guildId) return;
-    await interaction.deferReply();
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const { roles, reasonings } = await useCases.manageRoles.createRoles({
       guildId: interaction.guildId,
@@ -129,7 +130,7 @@ export const giveRoleCommand: BotCommand = {
     const targetUser = interaction.options.getUser('member', true);
     const role = interaction.options.getRole('role', true);
 
-    await interaction.deferReply();
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const { changed, roleName } = await useCases.manageRoles.giveRole(
       interaction.guildId,
       targetUser.id,
@@ -152,7 +153,7 @@ export const takeRoleCommand: BotCommand = {
     const targetUser = interaction.options.getUser('member', true);
     const role = interaction.options.getRole('role', true);
 
-    await interaction.deferReply();
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const { changed, roleName } = await useCases.manageRoles.takeRole(
       interaction.guildId,
       targetUser.id,
@@ -183,7 +184,7 @@ export const rolePanelCommand: BotCommand = {
       throw new ValidationError('Channel tujuan tidak valid atau tidak mendukung pengiriman pesan.');
     }
 
-    await interaction.deferReply();
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const prepared = await useCases.manageRoles.prepareSelfRolePanel({
       guildId: interaction.guildId,
       title,
@@ -199,6 +200,12 @@ export const rolePanelCommand: BotCommand = {
         description: prepared.description,
         mode: prepared.mode,
         roles: prepared.roles,
+        visuals: {
+          actorUsername: interaction.user.username,
+          actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
+          guildIconUrl: interaction.guild.iconURL({ size: 256 }),
+          gifUrl: useCases.embedGifUrl,
+        },
       }),
     );
 

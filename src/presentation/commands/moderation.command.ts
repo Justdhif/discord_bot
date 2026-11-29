@@ -35,7 +35,14 @@ export const kickCommand: BotCommand = {
     });
 
     await interaction.editReply({
-      embeds: [formatKickEmbed(target.tag, target.id, interaction.user.id, reason)],
+      embeds: [
+        formatKickEmbed(target.tag, target.id, interaction.user.id, reason, {
+          actorUsername: interaction.user.username,
+          actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
+          guildIconUrl: interaction.guild?.iconURL({ size: 256 }) ?? null,
+          gifUrl: useCases.embedGifUrl,
+        }),
+      ],
     });
   },
 };

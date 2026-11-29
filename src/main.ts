@@ -72,6 +72,7 @@ async function bootstrap(): Promise<void> {
     moderateMember: new ModerateMemberUseCase(gateway),
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
+    embedGifUrl: env.embedGifUrl,
   };
 
   registerEvents(client, useCases, inviteCache);

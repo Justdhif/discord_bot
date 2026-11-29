@@ -76,7 +76,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     } as unknown as APIInteraction;
 
     assert.equal(isEphemeralHttpInteraction(publicCmd), false);
-    assert.equal(isEphemeralHttpInteraction(adminCmd), false);
+    assert.equal(isEphemeralHttpInteraction(adminCmd), true);
     assert.equal(isEphemeralHttpInteraction(component), true);
   });
 
@@ -146,6 +146,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
 
     const fastSetup = tryExecuteFastHttpInteraction(adminInteraction, useCases.accessPolicy);
     assert.equal(fastSetup?.type, InteractionResponseType.ChannelMessageWithSource);
+    assert.equal(fastSetup?.data.flags, MessageFlags.Ephemeral);
     assert.equal(fastSetup?.data.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
 
     const okRes = await executeHttpInteraction(adminInteraction, { rest, useCases });

@@ -114,6 +114,7 @@ export default async function handler(req: Request): Promise<Response> {
     moderateMember: new ModerateMemberUseCase(gateway),
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
+    embedGifUrl: env.embedGifUrl,
   };
 
   const payload = await executeHttpInteraction(interaction, { rest, useCases });

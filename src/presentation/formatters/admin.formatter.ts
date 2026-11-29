@@ -31,9 +31,11 @@ import type {
   ServerStatMetric,
 } from '../../domain/services/discord-gateway.js';
 import {
+  applyPublicEmbedVisuals,
   badge,
   createThemeEmbed,
   GLYPHS,
+  type PublicEmbedVisuals,
   sectionLabel,
   subtext,
 } from '../theme/bot-theme.js';
@@ -45,8 +47,12 @@ export const STATS_BUILDER_PREFIX = 'stats:';
 export function formatServerStatsEmbed(
   counts: GuildCountsSnapshot,
   selectedMetrics?: ServerStatMetric[],
+  visuals?: PublicEmbedVisuals,
 ): EmbedBuilder {
-  const embed = createThemeEmbed('surface', 'Server Statistics', GLYPHS.anchor).setDescription(
+  const embed = applyPublicEmbedVisuals(
+    createThemeEmbed('surface', 'Server Statistics', GLYPHS.anchor),
+    visuals,
+  ).setDescription(
     [
       `${badge(counts.guildName)}`,
       '',
@@ -339,6 +345,7 @@ export function formatSelfRolePanelMessage(params: {
   description: string | null;
   mode: SelfRolePanelMode;
   roles: SelfRoleItem[];
+  visuals?: PublicEmbedVisuals;
 }): {
   embeds: [EmbedBuilder];
   components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>>;
@@ -346,7 +353,10 @@ export function formatSelfRolePanelMessage(params: {
   const roleLines = params.roles.map((item) => `${GLYPHS.pointer} <@&${item.roleId}>`);
   const body = params.description ?? 'Pilih role di bawah ini untuk mengambil atau melepas role sesuai keinginanmu.';
 
-  const embed = createThemeEmbed('surface', params.title, GLYPHS.spark).setDescription(
+  const embed = applyPublicEmbedVisuals(
+    createThemeEmbed('surface', params.title, GLYPHS.spark),
+    params.visuals,
+  ).setDescription(
     [
       `${badge(params.guildName)}`,
       '',
@@ -393,8 +403,12 @@ export function formatKickEmbed(
   targetId: string,
   actorId: string,
   reason: string,
+  visuals?: PublicEmbedVisuals,
 ): EmbedBuilder {
-  return createThemeEmbed('warning', 'Member Kicked', GLYPHS.warn).setDescription(
+  return applyPublicEmbedVisuals(
+    createThemeEmbed('warning', 'Member Kicked', GLYPHS.warn),
+    visuals,
+  ).setDescription(
     [
       `${badge('moderation')}`,
       '',

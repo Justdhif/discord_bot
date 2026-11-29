@@ -77,3 +77,29 @@ export function progressBar(ratio: number, length: number = 12): string {
   const filled = Math.round(clamped * length);
   return `${'▰'.repeat(filled)}${'▱'.repeat(length - filled)}`;
 }
+
+export interface PublicEmbedVisuals {
+  actorUsername: string;
+  actorAvatarUrl: string;
+  guildIconUrl?: string | null;
+  gifUrl?: string | null;
+}
+
+export function applyPublicEmbedVisuals(
+  embed: EmbedBuilder,
+  visuals?: PublicEmbedVisuals,
+): EmbedBuilder {
+  if (!visuals) return embed;
+
+  embed.setAuthor({
+    name: visuals.actorUsername,
+    iconURL: visuals.actorAvatarUrl,
+  });
+  embed.setThumbnail(visuals.guildIconUrl ?? visuals.actorAvatarUrl);
+
+  const resolvedGif = visuals.gifUrl ?? (process.env.BOT_EMBED_GIF_URL?.trim() || null);
+  if (resolvedGif && /^https:\/\//i.test(resolvedGif)) {
+    embed.setImage(resolvedGif);
+  }
+  return embed;
+}

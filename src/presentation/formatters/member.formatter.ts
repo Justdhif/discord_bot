@@ -12,9 +12,11 @@ import type {
   MemberLeaveResult,
 } from '../../application/use-cases/handle-member-events.use-case.js';
 import {
+  applyPublicEmbedVisuals,
   badge,
   createThemeEmbed,
   GLYPHS,
+  type PublicEmbedVisuals,
   subtext,
 } from '../theme/bot-theme.js';
 
@@ -99,6 +101,7 @@ export function formatVerifyPanelMessage(
   roleId: string,
   customTitle?: string | null,
   customDescription?: string | null,
+  visuals?: PublicEmbedVisuals,
 ): {
   embeds: [EmbedBuilder];
   components: [ActionRowBuilder<ButtonBuilder>];
@@ -107,7 +110,10 @@ export function formatVerifyPanelMessage(
   const body = customDescription?.trim() ||
     'Klik tombol di bawah untuk memverifikasi akun dan membuka akses seluruh channel server.';
 
-  const embed = createThemeEmbed('info', title, GLYPHS.check).setDescription(
+  const embed = applyPublicEmbedVisuals(
+    createThemeEmbed('info', title, GLYPHS.check),
+    visuals,
+  ).setDescription(
     [
       `${badge('gate')} **${guildName}**`,
       '',

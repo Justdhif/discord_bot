@@ -1,6 +1,7 @@
 import {
   ChannelType,
   InteractionContextType,
+  MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
@@ -75,7 +76,7 @@ export const setupVerifyCommand: BotCommand = {
       throw new ValidationError('Channel verifikasi tidak valid atau tidak mendukung pengiriman pesan.');
     }
 
-    await interaction.deferReply();
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const { roleName } = await useCases.configureGuild.setVerifyConfig(
       interaction.guildId,
       channel.id,
@@ -83,7 +84,12 @@ export const setupVerifyCommand: BotCommand = {
     );
 
     await targetChannel.send(
-      formatVerifyPanelMessage(interaction.guild.name, role.id, title, description),
+      formatVerifyPanelMessage(interaction.guild.name, role.id, title, description, {
+        actorUsername: interaction.user.username,
+        actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
+        guildIconUrl: interaction.guild.iconURL({ size: 256 }),
+        gifUrl: useCases.embedGifUrl,
+      }),
     );
 
     await interaction.editReply({
@@ -107,14 +113,15 @@ export const setupStatsCommand: BotCommand = {
       ? [...DEFAULT_STATS_METRICS, 'role_members']
       : [...DEFAULT_STATS_METRICS];
 
-    await interaction.reply(
-      formatStatsBuilderMessage(
+    await interaction.reply({
+      ...formatStatsBuilderMessage(
         interaction.guild.name,
         interaction.user.id,
         initialMetrics,
         initialRole?.id ?? null,
       ),
-    );
+      flags: MessageFlags.Ephemeral,
+    });
   },
 };
 
@@ -126,6 +133,7 @@ export const setupStatusCommand: BotCommand = {
     const config = await useCases.configureGuild.getConfig(interaction.guildId);
     await interaction.reply({
       embeds: [formatSetupStatusEmbed(interaction.guild.name, config)],
+      flags: MessageFlags.Ephemeral,
     });
   },
 };

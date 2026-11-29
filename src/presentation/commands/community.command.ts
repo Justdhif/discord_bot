@@ -29,7 +29,14 @@ export const serverStatsCommand: BotCommand = {
       targetRole?.id ?? null,
     );
     await interaction.editReply({
-      embeds: [formatServerStatsEmbed(counts)],
+      embeds: [
+        formatServerStatsEmbed(counts, undefined, {
+          actorUsername: interaction.user.username,
+          actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
+          guildIconUrl: interaction.guild?.iconURL({ size: 256 }) ?? null,
+          gifUrl: useCases.embedGifUrl,
+        }),
+      ],
     });
   },
 };

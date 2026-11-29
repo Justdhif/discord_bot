@@ -29,7 +29,10 @@ import type {
   CleanupScope,
   ServerStatMetric,
 } from '../../domain/services/discord-gateway.js';
-import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js';
+import {
+  COMMAND_REQUIRED_PERMISSIONS,
+  PUBLIC_SLASH_COMMANDS,
+} from '../commands/command-permissions.js';
 import type { AppUseCases } from '../commands/command-types.js';
 import {
   formatCleanupResultEmbed,
@@ -125,6 +128,7 @@ export function tryExecuteFastHttpInteraction(
         data: {
           embeds: panel.embeds.map((e) => e.toJSON()),
           components: panel.components.map((c) => c.toJSON()),
+          flags: MessageFlags.Ephemeral,
         },
       };
     }
@@ -180,10 +184,13 @@ export function tryExecuteFastHttpInteraction(
 }
 
 export function isEphemeralHttpInteraction(interaction: APIInteraction): boolean {
-  return (
-    interaction.type === InteractionType.MessageComponent &&
-    !(interaction.data?.custom_id ?? '').startsWith(STATS_BUILDER_PREFIX)
-  );
+  if (interaction.type === InteractionType.MessageComponent) {
+    return true;
+  }
+  if (interaction.type === InteractionType.ApplicationCommand) {
+    return !PUBLIC_SLASH_COMMANDS.has(interaction.data.name);
+  }
+  return true;
 }
 
 export function resolveInitialHttpAck(interaction: APIInteraction): {
@@ -263,14 +270,30 @@ function formatUserTag(user: APIUser): string {
   return user.discriminator === '0' ? user.username : `${user.username}#${user.discriminator}`;
 }
 
+function buildUserAvatarUrl(user: APIUser): string {
+  if (user.avatar) {
+    const ext = user.avatar.startsWith('a_') ? 'gif' : 'png';
+    return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=256`;
+  }
+  const index = Number((BigInt(user.id) >> 22n) % 6n);
+  return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+}
+
 export interface HttpInteractionRuntime {
   rest: REST;
   useCases: AppUseCases;
 }
 
-async function fetchGuildName(rest: REST, guildId: string): Promise<string> {
+async function fetchGuildSummary(
+  rest: REST,
+  guildId: string,
+): Promise<{ name: string; iconUrl: string | null }> {
   const guild = (await rest.get(Routes.guild(guildId)).catch(() => null)) as APIGuild | null;
-  return guild?.name ?? 'Server';
+  if (!guild) return { name: 'Server', iconUrl: null };
+  const iconUrl = guild.icon
+    ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.${guild.icon.startsWith('a_') ? 'gif' : 'png'}?size=256`
+    : null;
+  return { name: guild.name, iconUrl };
 }
 
 async function sendChannelPayload(
@@ -321,15 +344,20 @@ async function handleChatCommand(
     const title = options.getString('title');
     const description = options.getString('description');
 
-    const [guildName, { roleName }] = await Promise.all([
-      fetchGuildName(rest, guildId),
+    const [guildInfo, { roleName }] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
       useCases.configureGuild.setVerifyConfig(guildId, channelId, roleId),
     ]);
 
     await sendChannelPayload(
       rest,
       channelId,
-      formatVerifyPanelMessage(guildName, roleId, title, description),
+      formatVerifyPanelMessage(guildInfo.name, roleId, title, description, {
+        actorUsername: actor.username,
+        actorAvatarUrl: buildUserAvatarUrl(actor),
+        guildIconUrl: guildInfo.iconUrl,
+        gifUrl: useCases.embedGifUrl,
+      }),
     );
     return {
       embeds: [
@@ -346,8 +374,8 @@ async function handleChatCommand(
     const initialMetrics: ServerStatMetric[] = initialRoleId
       ? [...DEFAULT_STATS_METRICS, 'role_members']
       : [...DEFAULT_STATS_METRICS];
-    const guildName = await fetchGuildName(rest, guildId);
-    const panel = formatStatsBuilderMessage(guildName, member.user.id, initialMetrics, initialRoleId);
+    const guildInfo = await fetchGuildSummary(rest, guildId);
+    const panel = formatStatsBuilderMessage(guildInfo.name, member.user.id, initialMetrics, initialRoleId);
     return {
       embeds: panel.embeds.map((e) => e.toJSON()),
       components: panel.components.map((c) => c.toJSON()),
@@ -355,11 +383,11 @@ async function handleChatCommand(
   }
 
   if (commandName === 'setup-status') {
-    const [guildName, config] = await Promise.all([
-      fetchGuildName(rest, guildId),
+    const [guildInfo, config] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
       useCases.configureGuild.getConfig(guildId),
     ]);
-    return { embeds: [formatSetupStatusEmbed(guildName, config).toJSON()] };
+    return { embeds: [formatSetupStatusEmbed(guildInfo.name, config).toJSON()] };
   }
 
   if (commandName === 'create-category' || commandName === 'create-channel') {
@@ -443,8 +471,8 @@ async function handleChatCommand(
     const mode = (options.getString('mode') ?? 'button') as SelfRolePanelMode;
     const description = options.getString('description');
 
-    const [guildName, prepared] = await Promise.all([
-      fetchGuildName(rest, guildId),
+    const [guildInfo, prepared] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
       useCases.manageRoles.prepareSelfRolePanel({ guildId, title, description, rolesRaw, mode }),
     ]);
 
@@ -452,11 +480,17 @@ async function handleChatCommand(
       rest,
       channelId,
       formatSelfRolePanelMessage({
-        guildName,
+        guildName: guildInfo.name,
         title: prepared.title,
         description: prepared.description,
         mode: prepared.mode,
         roles: prepared.roles,
+        visuals: {
+          actorUsername: actor.username,
+          actorAvatarUrl: buildUserAvatarUrl(actor),
+          guildIconUrl: guildInfo.iconUrl,
+          gifUrl: useCases.embedGifUrl,
+        },
       }),
     );
 
@@ -482,21 +516,45 @@ async function handleChatCommand(
 
   if (commandName === 'server-stats') {
     const targetRoleId = options.getSnowflake('role');
-    const counts = await useCases.configureGuild.getServerStatsSnapshot(guildId, targetRoleId);
-    return { embeds: [formatServerStatsEmbed(counts).toJSON()] };
+    const [guildInfo, counts] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
+      useCases.configureGuild.getServerStatsSnapshot(guildId, targetRoleId),
+    ]);
+    return {
+      embeds: [
+        formatServerStatsEmbed(counts, undefined, {
+          actorUsername: actor.username,
+          actorAvatarUrl: buildUserAvatarUrl(actor),
+          guildIconUrl: guildInfo.iconUrl,
+          gifUrl: useCases.embedGifUrl,
+        }).toJSON(),
+      ],
+    };
   }
 
   if (commandName === 'kick') {
     const target = options.getResolvedUser('member');
     const targetId = target?.id ?? options.getRequiredSnowflake('member');
-    const { reason } = await useCases.moderateMember.kick({
-      guildId,
-      actorId: actor.id,
-      targetId,
-      reason: options.getString('reason'),
-    });
+    const [guildInfo, { reason }] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
+      useCases.moderateMember.kick({
+        guildId,
+        actorId: actor.id,
+        targetId,
+        reason: options.getString('reason'),
+      }),
+    ]);
     const targetTag = target ? formatUserTag(target) : targetId;
-    return { embeds: [formatKickEmbed(targetTag, targetId, actor.id, reason).toJSON()] };
+    return {
+      embeds: [
+        formatKickEmbed(targetTag, targetId, actor.id, reason, {
+          actorUsername: actor.username,
+          actorAvatarUrl: buildUserAvatarUrl(actor),
+          guildIconUrl: guildInfo.iconUrl,
+          gifUrl: useCases.embedGifUrl,
+        }).toJSON(),
+      ],
+    };
   }
 
   throw new ValidationError(`Command \`/${commandName}\` tidak dikenali.`);
@@ -514,7 +572,7 @@ async function handleComponentInteraction(
 
   const customId = interaction.data.custom_id;
   if (customId.startsWith(STATS_BUILDER_PREFIX)) {
-    const guildName = await fetchGuildName(runtime.rest, guildId);
+    const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
     const values = 'values' in interaction.data ? interaction.data.values : [];
     const memberPerms = interaction.member?.permissions
       ? BigInt(interaction.member.permissions)
@@ -522,7 +580,7 @@ async function handleComponentInteraction(
 
     const outcome = await handleStatsBuilderComponent({
       guildId,
-      guildName,
+      guildName: guildInfo.name,
       actorId: userId,
       memberPermissionBits: memberPerms,
       customId,
