@@ -43,7 +43,7 @@ function createStubGateway(calls: {
       const isCat = channelId.startsWith('cat-');
       return {
         channelId,
-        name: isCat ? '→ │ ↳゛ 𝐎𝐋𝐃 𝐂𝐀𝐓 ˎˊ-' : '「💬」│general・chat',
+        name: isCat ? '➜ │ ↳゛ 𝐎𝐋𝐃 𝐂𝐀𝐓 ˎˊ-' : '「💬」│general・chat',
         kind: isCat ? 'category' : 'text',
         parentId: isCat ? null : 'cat-1',
         topic: isCat ? null : 'Old topic',
@@ -138,7 +138,7 @@ function createStubGateway(calls: {
     async createCustomStatsChannels(input, counts) {
       return {
         categoryId: 'c1',
-        categoryName: '→ │ ↳゛ 𝐒𝐄𝐑𝐕𝐄𝐑 𝐒𝐓𝐀𝐓𝐒 ˎˊ-',
+        categoryName: '➜ │ ↳゛ 𝐒𝐄𝐑𝐕𝐄𝐑 𝐒𝐓𝐀𝐓𝐒 ˎˊ-',
         channels: input.metrics.map((metric, idx) => ({
           metric,
           channelId: `stat-${idx}`,
@@ -368,7 +368,7 @@ describe('AI structure planner and prompt use cases', () => {
 
     assert.equal(withChannels.channels.length, 4);
     assert.equal(withChannels.channels[0]?.kind, 'category');
-    assert.equal(withChannels.channels[0]?.name, '→ │ ↳゛ 𝐂𝐀𝐓𝐄𝐆𝐎𝐑𝐘 𝐁 ˎˊ-');
+    assert.equal(withChannels.channels[0]?.name, '➜ │ ↳゛ 𝐂𝐀𝐓𝐄𝐆𝐎𝐑𝐘 𝐁 ˎˊ-');
     assert.equal(withChannels.channels[1]?.parentId, withChannels.channels[0]?.channelId);
     assert.equal(withChannels.channels[1]?.name, '「💬」│channel・a');
     assert.equal(withChannels.channels[3]?.kind, 'voice');
@@ -656,7 +656,7 @@ describe('AI structure planner and prompt use cases', () => {
       allowRaw: null,
       denyRaw: null,
     });
-    assert.equal(catUpdated.channel.name, '→ │ ↳゛ 𝐂𝐎𝐌𝐌𝐔𝐍𝐈𝐓𝐘 𝐀𝐑𝐄𝐀 ˎˊ-');
+    assert.equal(catUpdated.channel.name, '➜ │ ↳゛ 𝐂𝐎𝐌𝐌𝐔𝐍𝐈𝐓𝐘 𝐀𝐑𝐄𝐀 ˎˊ-');
 
     const chEmojiOnly = await useCase.edit({
       guildId: 'g1',
