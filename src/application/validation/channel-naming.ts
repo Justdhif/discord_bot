@@ -29,7 +29,7 @@ function stripDecorations(raw: string): string {
   return raw
     .normalize('NFKD')
     .replace(/「[^」]{1,12}」/g, ' ')
-    .replace(/[✦◈▸↳゛ˎˊ┆・•–—|\u3099\u309a]/g, ' ')
+    .replace(/[✦◈▸↳゛ˎˊ┆│・•–—|\u3099\u309a]/g, ' ')
     .replace(/^\p{Extended_Pictographic}[\u{FE0F}\u{200D}\p{Extended_Pictographic}]*/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -69,6 +69,18 @@ export function formatFixedCategoryName(rawName: string): string {
   return `✦ ↳゛ ${toCategoryFancyFont(trimmed)} ˎˊ-`;
 }
 
+export function formatLowerMiddleDotWords(raw: string, fallback: string = 'channel'): string {
+  const words = stripDecorations(raw)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s_-]+/g, ' ')
+    .replace(/[\s_-]+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+
+  return (words.length > 0 ? words : [fallback]).join('・');
+}
+
 export function formatFixedChannelName(
   rawName: string,
   emoji: string | null | undefined,
@@ -76,20 +88,9 @@ export function formatFixedChannelName(
 ): string {
   const stripped = stripDecorations(rawName);
   const chosenEmoji = sanitizeSingleEmoji(emoji) ?? inferChannelEmoji(stripped || rawName, kind);
-  const prefix = `「${chosenEmoji}」┆`;
+  const prefix = `${chosenEmoji}│`;
   const maxBodyLength = 100 - prefix.length;
-
-  let body: string;
-  if (kind === 'voice') {
-    body = stripped || 'Voice Room';
-  } else {
-    body = (stripped || 'channel')
-      .toLowerCase()
-      .replace(/[^a-z0-9\s_-]/g, '')
-      .replace(/[\s_]+/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '') || 'channel';
-  }
+  const body = formatLowerMiddleDotWords(rawName, 'channel');
 
   return `${prefix}${body.slice(0, maxBodyLength)}`;
 }

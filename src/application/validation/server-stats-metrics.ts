@@ -3,6 +3,7 @@ import type {
   GuildCountsSnapshot,
   ServerStatMetric,
 } from '../../domain/services/discord-gateway.js';
+import { formatLowerMiddleDotWords } from './channel-naming.js';
 
 export interface ServerStatMetricOption {
   key: ServerStatMetric;
@@ -117,17 +118,17 @@ export function buildStatChannelDisplayName(
   counts: GuildCountsSnapshot,
 ): string {
   const opt = getMetricOption(metric);
-  if (metric === 'total_members') return `「${opt.emoji}」┆Members: ${counts.totalMembers}`;
-  if (metric === 'humans') return `「${opt.emoji}」┆Humans: ${counts.humans}`;
-  if (metric === 'bots') return `「${opt.emoji}」┆Bots: ${counts.bots}`;
-  if (metric === 'online') return `「${opt.emoji}」┆Online: ${counts.onlineCount}`;
-  if (metric === 'no_role_members') return `「${opt.emoji}」┆No Role: ${counts.noRoleCount}`;
-  if (metric === 'channels') return `「${opt.emoji}」┆Channels: ${counts.channelCount}`;
-  if (metric === 'roles') return `「${opt.emoji}」┆Roles: ${counts.roleCount}`;
-  if (metric === 'boosts') return `「${opt.emoji}」┆Boosts: ${counts.boostCount}`;
+  if (metric === 'total_members') return `${opt.emoji}│members: ${counts.totalMembers}`;
+  if (metric === 'humans') return `${opt.emoji}│humans: ${counts.humans}`;
+  if (metric === 'bots') return `${opt.emoji}│bots: ${counts.bots}`;
+  if (metric === 'online') return `${opt.emoji}│online: ${counts.onlineCount}`;
+  if (metric === 'no_role_members') return `${opt.emoji}│no・role: ${counts.noRoleCount}`;
+  if (metric === 'channels') return `${opt.emoji}│channels: ${counts.channelCount}`;
+  if (metric === 'roles') return `${opt.emoji}│roles: ${counts.roleCount}`;
+  if (metric === 'boosts') return `${opt.emoji}│boosts: ${counts.boostCount}`;
 
-  const roleLabel = (counts.targetRoleName ?? 'Role').trim().slice(0, 60) || 'Role';
-  return `「${opt.emoji}」┆${roleLabel}: ${counts.roleMembersCount ?? 0}`;
+  const roleLabel = formatLowerMiddleDotWords(counts.targetRoleName ?? 'role', 'role').slice(0, 60);
+  return `${opt.emoji}│${roleLabel}: ${counts.roleMembersCount ?? 0}`;
 }
 
 export function getStatMetricValue(

@@ -250,7 +250,7 @@ describe('AI structure planner and prompt use cases', () => {
     });
 
     assert.equal(outcome.channels[0]?.parentId, 'cat-1');
-    assert.equal(outcome.channels[0]?.name, '「🛡️」┆staff-lounge');
+    assert.equal(outcome.channels[0]?.name, '🛡️│staff・lounge');
     assert.equal(calls.channels[0]?.overwrites.length, 2);
 
     const noCategoryOutcome = await useCase.create({
@@ -319,16 +319,16 @@ describe('AI structure planner and prompt use cases', () => {
     assert.equal(withChannels.channels[0]?.kind, 'category');
     assert.equal(withChannels.channels[0]?.name, '✦ ↳゛ 𝐂𝐀𝐓𝐄𝐆𝐎𝐑𝐘 𝐁 ˎˊ-');
     assert.equal(withChannels.channels[1]?.parentId, withChannels.channels[0]?.channelId);
-    assert.equal(withChannels.channels[1]?.name, '「💬」┆channel-a');
+    assert.equal(withChannels.channels[1]?.name, '💬│channel・a');
     assert.equal(withChannels.channels[3]?.kind, 'voice');
-    assert.equal(withChannels.channels[3]?.name, '「🔊」┆Voice C');
+    assert.equal(withChannels.channels[3]?.name, '🔊│voice・c');
     assert.equal(withChannels.channels[3]?.parentId, withChannels.channels[0]?.channelId);
 
     const manualChannel = await useCase.create({
       guildId: 'g1',
       everyoneRoleId: 'everyone-id',
       descriptionPrompt: null,
-      name: 'welcome',
+      name: 'take role',
       kind: 'text',
       isCategory: false,
       parentId: null,
@@ -338,7 +338,7 @@ describe('AI structure planner and prompt use cases', () => {
       allowRaw: null,
       denyRaw: null,
     });
-    assert.equal(manualChannel.channels[0]?.name, '「👋」┆welcome');
+    assert.equal(manualChannel.channels[0]?.name, '🛡️│take・role');
 
     const categoryOnly = await useCase.create({
       guildId: 'g1',

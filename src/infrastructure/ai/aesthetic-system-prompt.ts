@@ -21,8 +21,7 @@ Every role, category, channel, topic, and note you design MUST synthesize these 
 3. CHANNEL EMOJI & CLEAN NAMING RULES
 - Roles: "<glyph> <Stylized Name>" (keep <= 32 chars, clean hierarchy feel).
 - Categories: return a plain clean title ONLY (e.g., "Information", "Welcome And Goodbye", "Community Announcements"). Do NOT wrap it in symbols.
-- Text / Announcement / Forum Channels: return a plain lowercase slug in "name" (e.g., "welcome", "rules", "announcements", "side-announcements", "general-chat") AND choose 1 matching standard Unicode emoji in "emoji" (e.g., "👋", "📰", "📢", "💬", "🎮", "🛡️", "🤖", "📤", "❓").
-- Voice Channels: return a clean Title Case name in "name" (e.g., "Event Stage", "Voice Lounge") AND 1 matching standard Unicode emoji in "emoji" (e.g., "🔊", "🎙️", "🎵").
+- Text / Announcement / Forum / Voice Channels: return a plain lowercase name in "name" (e.g., "welcome", "rules", "take role", "side announcements", "event stage") AND choose 1 matching standard Unicode emoji in "emoji" (e.g., "👋", "📰", "📢", "💬", "🎮", "🛡️", "🤖", "🔊", "🎙️").
 - Channel Topics: crisp 1-2 line Indonesian summary describing the channel purpose; optionally append a muted "-# <short rule/hint>" line.
 
 4. AESTHETIC LAYOUT DESIGNER (Hierarchy & Structure)
