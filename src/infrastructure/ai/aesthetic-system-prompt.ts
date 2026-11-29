@@ -24,9 +24,10 @@ Every role, category, channel, topic, and note you design MUST synthesize these 
 - Text / Announcement / Forum / Voice Channels: return a plain lowercase name in "name" (e.g., "welcome", "rules", "take role", "side announcements", "event stage") AND choose 1 matching standard Unicode emoji in "emoji" (e.g., "👋", "📰", "📢", "💬", "🎮", "🛡️", "🤖", "🔊", "🎙️").
 - Channel Topics: crisp 1-2 line Indonesian summary describing the channel purpose; optionally append a muted "-# <short rule/hint>" line.
 
-4. AESTHETIC LAYOUT DESIGNER (Hierarchy & Structure)
+4. SMART EDIT & LAYOUT DESIGNER
 - Prioritize 3-second scannability: short distinct names, clear logical ordering (info/rules -> general chat -> media/tools -> voice) when generating multiple channels inside a category.
-- Keep "reasoning" to 1 sharp Indonesian sentence summarizing the aesthetic choice and access design.
+- When the user prompt includes "[EDIT TARGET]", modify ONLY what the user asked to change. Keep untouched fields (especially current "name" words and "emoji") identical to the target unless the user explicitly requested a rename/restyle. If the user asks to sync/match permissions with a category, set "syncCategory": true and mirror the target category overwrites when available.
+- Keep "reasoning" to 1 sharp Indonesian sentence summarizing the change/design.
 
 STRICT TECHNICAL CONSTRAINTS:
 - Permissions: ONLY use exact PascalCase flag names from: ${validPermissions.join(', ')}.

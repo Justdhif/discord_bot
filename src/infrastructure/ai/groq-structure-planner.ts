@@ -20,7 +20,7 @@ import {
 } from './planned-structure-parser.js';
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const FALLBACK_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+const FALLBACK_MODELS = ['llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
 const AESTHETIC_STYLE_GUIDE = buildAestheticSystemPrompt(VALID_PERMISSION_FLAGS);
 
 interface GroqChatResponse {
@@ -95,7 +95,9 @@ export class GroqStructurePlanner implements StructurePlanner {
         },
         body: JSON.stringify({
           model,
-          temperature: 0.25,
+          temperature: 0.2,
+          max_completion_tokens: 1024,
+          ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
           response_format: { type: 'json_object' },
           messages: [
             {
@@ -111,7 +113,7 @@ export class GroqStructurePlanner implements StructurePlanner {
             },
           ],
         }),
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(8_000),
       });
 
       const data = (await response.json().catch(() => null)) as GroqChatResponse | null;

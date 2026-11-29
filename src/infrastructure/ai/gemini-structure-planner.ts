@@ -113,11 +113,13 @@ export class GeminiStructurePlanner implements StructurePlanner {
               },
             ],
             generationConfig: {
-              temperature: 0.25,
+              temperature: 0.2,
+              maxOutputTokens: 1024,
               responseMimeType: 'application/json',
+              ...(model.includes('2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
             },
           }),
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(10_000),
         },
       );
 

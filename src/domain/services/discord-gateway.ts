@@ -33,6 +33,8 @@ export interface CreatedChannelResult {
   name: string;
   kind: ChannelKind;
   parentId: string | null;
+  topic?: string | null;
+  overwrites?: PermissionOverwriteSpec[];
 }
 
 export interface CreateRoleInput {
@@ -141,7 +143,17 @@ export interface DiscordGateway {
   removeRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;
   toggleRole(guildId: string, userId: string, roleId: string, reason: string): Promise<'added' | 'removed'>;
   kickMember(guildId: string, actorId: string, targetId: string, reason: string): Promise<void>;
-  ensureManageableRole(guildId: string, roleId: string): Promise<{ roleId: string; name: string }>;
+  ensureManageableRole(
+    guildId: string,
+    roleId: string,
+  ): Promise<{
+    roleId: string;
+    name: string;
+    permissions?: string[];
+    colorHex?: number | null;
+    hoist?: boolean;
+    mentionable?: boolean;
+  }>;
   getGuildCounts(guildId: string, targetRoleId?: string | null): Promise<GuildCountsSnapshot>;
   createStatsChannels(guildId: string, counts: GuildCountsSnapshot): Promise<CreatedStatsChannels>;
   createCustomStatsChannels(

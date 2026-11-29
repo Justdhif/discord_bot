@@ -423,6 +423,7 @@ async function handleChatCommand(
       emoji: isCategory ? null : options.getString('emoji'),
       parentId: isCategory ? null : options.getSnowflake('category'),
       removeCategory: isCategory ? false : (options.getBoolean('remove_category') ?? false),
+      syncCategory: isCategory ? false : (options.getBoolean('sync_category') ?? false),
       topic: isCategory ? null : options.getString('topic'),
       preset: options.getString('preset') as ChannelPreset | null,
       targetRoleId: options.getSnowflake('target_role'),

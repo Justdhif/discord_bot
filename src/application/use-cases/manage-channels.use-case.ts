@@ -59,6 +59,7 @@ export interface EditChannelCommandInput {
   emoji: string | null;
   parentId: string | null;
   removeCategory: boolean;
+  syncCategory?: boolean;
   topic: string | null;
   preset: ChannelPreset | null;
   targetRoleId: string | null;
@@ -73,7 +74,42 @@ export interface EditChannelOutcome {
 
 const CATEGORY_KEYWORD_PATTERN = /\b(category|kategori)\b/i;
 const CHANNEL_KEYWORD_PATTERN = /\b(channel|channels|text|voice|vc|forum|announcement)\b/i;
+const SYNC_ACTION_PATTERN =
+  /\b(sync|sinkron|sinkronisasi|sinkronkan|samakan|sesuaikan|ikuti|copy|salin|mirror|clone)\b/i;
+const SYNC_PERM_PATTERN = /\b(akses|permission|permissions|perm|perms|izin|hak|overwrites)\b/i;
+const SYNC_TARGET_PATTERN = /\b(kategori|category|induk|parent)\b/i;
+const EXTRA_EDIT_PATTERN =
+  /\b(nama|namain|namai|rename|topik|topic|emoji|ikon|icon|pindah|move|hapus\s+kategori|remove|keluarkan|private|public|readonly|read-only|allow|deny|larang|izinkan|kecuali|selain)\b/i;
+const RENAME_OR_EMOJI_PATTERN =
+  /\b(nama|namain|namai|rename|panggil|sebut|emoji|emot|emotikon|ikon|icon|simbol|symbol)\b/i;
+const TOPIC_INTENT_PATTERN =
+  /\b(topik|topic|keterangan|deskripsi\s+channel|bio|aturan|rules|panduan|info\s+channel)\b/i;
 const MAX_TOTAL_CREATED = 15;
+
+function isPureCategorySyncPrompt(prompt: string): boolean {
+  return (
+    SYNC_ACTION_PATTERN.test(prompt) &&
+    SYNC_PERM_PATTERN.test(prompt) &&
+    SYNC_TARGET_PATTERN.test(prompt) &&
+    !EXTRA_EDIT_PATTERN.test(prompt)
+  );
+}
+
+function buildChannelEditContextPrompt(
+  prompt: string,
+  existing: CreatedChannelResult,
+  parent: CreatedChannelResult | null,
+): string {
+  return [
+    `[EDIT TARGET] Updating existing ${existing.kind} (id=${existing.channelId}, currentName="${existing.name}", currentParentId=${existing.parentId ?? 'null'}, currentTopic=${existing.topic ? `"${existing.topic}"` : 'null'}).`,
+    `Current target overwrites: ${JSON.stringify(existing.overwrites ?? [])}.`,
+    parent ? `Current parent category "${parent.name}" overwrites: ${JSON.stringify(parent.overwrites ?? [])}.` : '',
+    `Only modify fields the user asked to change. Keep current name and emoji unchanged unless the user explicitly asked to rename or change emoji.`,
+    `User request: ${prompt}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 export class ManageChannelsUseCase {
   constructor(
@@ -145,9 +181,11 @@ export class ManageChannelsUseCase {
 
   async edit(input: EditChannelCommandInput): Promise<EditChannelOutcome> {
     const prompt = input.descriptionPrompt?.trim() ?? '';
+    const explicitSync = Boolean(input.syncCategory);
     const hasManualAccess =
       input.preset !== null || Boolean(input.allowRaw?.trim()) || Boolean(input.denyRaw?.trim());
     const hasChange =
+      explicitSync ||
       prompt.length > 0 ||
       Boolean(input.name?.trim()) ||
       Boolean(input.emoji?.trim()) ||
@@ -160,7 +198,21 @@ export class ManageChannelsUseCase {
       throw new ValidationError('Pilih minimal satu perubahan yang ingin diterapkan.');
     }
 
-    const existing = await this.gateway.getChannelSummary(input.guildId, input.channelId);
+    if (explicitSync && input.isCategory) {
+      throw new ValidationError('Opsi `sync_category` hanya berlaku untuk channel di dalam category.');
+    }
+
+    const promptSyncOnly =
+      !input.isCategory && !explicitSync && prompt.length > 0 && isPureCategorySyncPrompt(prompt);
+    const needsAi = prompt.length > 0 && !explicitSync && !promptSyncOnly;
+
+    const [existing, context] = needsAi
+      ? await Promise.all([
+          this.gateway.getChannelSummary(input.guildId, input.channelId),
+          this.gateway.getGuildStructureContext(input.guildId),
+        ])
+      : [await this.gateway.getChannelSummary(input.guildId, input.channelId), null];
+
     if (input.isCategory && existing.kind !== 'category') {
       throw new ValidationError('Target yang dipilih bukan category.');
     }
@@ -183,38 +235,73 @@ export class ManageChannelsUseCase {
       : undefined;
     let reasoning: string | null = null;
 
-    if (prompt.length > 0) {
+    if (explicitSync || promptSyncOnly) {
+      const targetParentId = nextParentId === null ? null : (nextParentId ?? existing.parentId);
+      if (!targetParentId) {
+        throw new ValidationError(
+          'Channel ini belum masuk ke dalam category. Pilih opsi `category` dulu untuk menyinkronkan akses.',
+        );
+      }
+      if (!nextOverwrites) {
+        const parent = await this.gateway.getChannelSummary(input.guildId, targetParentId);
+        nextOverwrites = parent.overwrites ?? [];
+        reasoning = `Permission channel disinkronkan langsung dengan category **${parent.name}**.`;
+      }
+    }
+
+    if (needsAi && context) {
       const safePrompt = requireNonEmptyText(
         prompt,
         input.isCategory ? 'Deskripsi edit category' : 'Deskripsi edit channel',
         2000,
       );
-      const context = await this.gateway.getGuildStructureContext(input.guildId);
       const validRoleIds = new Set([context.everyoneRoleId, ...context.roles.map((r) => r.id)]);
 
       if (input.isCategory) {
-        const planned = (await this.planner.planCategories(safePrompt, context))[0];
+        const editPrompt = buildChannelEditContextPrompt(safePrompt, existing, null);
+        const planned = (await this.planner.planCategories(editPrompt, context))[0];
         if (planned) {
-          const baseCat = input.name?.trim() || planned.name;
-          nextName = formatFixedCategoryName(requireNonEmptyText(baseCat, 'Nama category', 100));
+          const shouldRename = Boolean(input.name?.trim()) || RENAME_OR_EMOJI_PATTERN.test(safePrompt);
+          if (shouldRename) {
+            const baseCat = input.name?.trim() || planned.name;
+            const candidate = formatFixedCategoryName(requireNonEmptyText(baseCat, 'Nama category', 100));
+            if (candidate !== existing.name) nextName = candidate;
+          }
           if (!nextOverwrites && planned.overwrites.length > 0) {
             nextOverwrites = sanitizePlannedOverwrites(planned.overwrites, validRoleIds);
           }
           reasoning = planned.reasoning;
         }
       } else {
-        const planned = (await this.planner.planChannels(safePrompt, context))[0];
+        const parentSummary = existing.parentId
+          ? await this.gateway.getChannelSummary(input.guildId, existing.parentId).catch(() => null)
+          : null;
+        const editPrompt = buildChannelEditContextPrompt(safePrompt, existing, parentSummary);
+        const planned = (await this.planner.planChannels(editPrompt, context))[0];
         if (planned) {
-          const baseCh = input.name?.trim() || planned.name;
-          const chosenEmoji = sanitizeSingleEmoji(input.emoji) ?? planned.emoji;
-          nextName = formatFixedChannelName(
-            requireNonEmptyText(baseCh, 'Nama channel', 100),
-            chosenEmoji,
-            existing.kind,
-          );
-          if (input.topic === null && planned.topic && (existing.kind === 'text' || existing.kind === 'announcement')) {
-            nextTopic = planned.topic.trim().slice(0, 1024);
+          const shouldRename =
+            Boolean(input.name?.trim()) ||
+            Boolean(input.emoji?.trim()) ||
+            RENAME_OR_EMOJI_PATTERN.test(safePrompt);
+          if (shouldRename) {
+            const baseCh = input.name?.trim() || planned.name || existing.name;
+            const chosenEmoji = sanitizeSingleEmoji(input.emoji) ?? planned.emoji;
+            const candidate = formatFixedChannelName(
+              requireNonEmptyText(baseCh, 'Nama channel', 100),
+              chosenEmoji,
+              existing.kind,
+            );
+            if (candidate !== existing.name) nextName = candidate;
           }
+
+          if (
+            input.topic === null &&
+            TOPIC_INTENT_PATTERN.test(safePrompt) &&
+            (existing.kind === 'text' || existing.kind === 'announcement')
+          ) {
+            nextTopic = planned.topic ? planned.topic.trim().slice(0, 1024) : null;
+          }
+
           if (
             nextParentId === undefined &&
             CATEGORY_KEYWORD_PATTERN.test(safePrompt) &&
@@ -222,8 +309,24 @@ export class ManageChannelsUseCase {
           ) {
             nextParentId = planned.parentId;
           }
-          if (!nextOverwrites && planned.overwrites.length > 0) {
-            nextOverwrites = sanitizePlannedOverwrites(planned.overwrites, validRoleIds);
+
+          if (!nextOverwrites) {
+            if (planned.syncCategory) {
+              const syncParentId =
+                nextParentId === null ? null : (nextParentId ?? planned.parentId ?? existing.parentId);
+              if (!syncParentId) {
+                throw new ValidationError(
+                  'Channel ini belum masuk ke dalam category untuk disinkronkan aksesnya.',
+                );
+              }
+              const targetParent =
+                syncParentId === parentSummary?.channelId && parentSummary
+                  ? parentSummary
+                  : await this.gateway.getChannelSummary(input.guildId, syncParentId);
+              nextOverwrites = targetParent.overwrites ?? [];
+            } else if (planned.overwrites.length > 0) {
+              nextOverwrites = sanitizePlannedOverwrites(planned.overwrites, validRoleIds);
+            }
           }
           reasoning = planned.reasoning;
         }
@@ -231,7 +334,8 @@ export class ManageChannelsUseCase {
     } else if (input.name?.trim() || input.emoji?.trim()) {
       if (input.isCategory) {
         const cleanCat = requireNonEmptyText(input.name ?? '', 'Nama category', 100);
-        nextName = formatFixedCategoryName(cleanCat);
+        const candidate = formatFixedCategoryName(cleanCat);
+        if (candidate !== existing.name) nextName = candidate;
       } else {
         const baseName = input.name?.trim()
           ? requireNonEmptyText(input.name, 'Nama channel', 100)
@@ -240,8 +344,12 @@ export class ManageChannelsUseCase {
         if (input.emoji?.trim() && !explicitEmoji) {
           throw new ValidationError('Opsi `emoji` harus berupa emoji Unicode standar.');
         }
-        const chosenEmoji = explicitEmoji ?? (await this.resolveEmoji(baseName, existing.kind as Exclude<ChannelKind, 'category'>));
-        nextName = formatFixedChannelName(baseName, chosenEmoji, existing.kind);
+        const chosenEmoji =
+          explicitEmoji ??
+          sanitizeSingleEmoji(baseName) ??
+          (await this.resolveEmoji(baseName, existing.kind as Exclude<ChannelKind, 'category'>));
+        const candidate = formatFixedChannelName(baseName, chosenEmoji, existing.kind);
+        if (candidate !== existing.name) nextName = candidate;
       }
     }
 

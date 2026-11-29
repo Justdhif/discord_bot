@@ -179,11 +179,23 @@ export class DiscordRestGateway implements DiscordGateway {
     if (!channel || ('guild_id' in channel && channel.guild_id !== guildId)) {
       throw new NotFoundError('Channel atau category tidak ditemukan di server ini.');
     }
+    const overwrites =
+      'permission_overwrites' in channel && Array.isArray(channel.permission_overwrites)
+        ? channel.permission_overwrites.map((ow) => ({
+            targetId: ow.id,
+            targetType: (ow.type === 0 ? 'role' : 'member') as 'role' | 'member',
+            allow: this.bitmaskToFlags(ow.allow),
+            deny: this.bitmaskToFlags(ow.deny),
+          }))
+        : [];
+
     return {
       channelId: channel.id,
       name: channel.name ?? 'channel',
       kind: this.channelTypeToKind(channel.type),
       parentId: 'parent_id' in channel ? (channel.parent_id ?? null) : null,
+      topic: 'topic' in channel ? (channel.topic ?? null) : null,
+      overwrites,
     };
   }
 
@@ -452,7 +464,14 @@ export class DiscordRestGateway implements DiscordGateway {
   async ensureManageableRole(
     guildId: string,
     roleId: string,
-  ): Promise<{ roleId: string; name: string }> {
+  ): Promise<{
+    roleId: string;
+    name: string;
+    permissions?: string[];
+    colorHex?: number | null;
+    hoist?: boolean;
+    mentionable?: boolean;
+  }> {
     const { roles, botHighestPosition, permissions } = await this.fetchBotPermissions(guildId);
     const role = roles.find((r) => r.id === roleId);
     if (!role) {
@@ -477,7 +496,14 @@ export class DiscordRestGateway implements DiscordGateway {
         `Posisi role bot harus lebih tinggi daripada role **${role.name}** di Server Settings.`,
       );
     }
-    return { roleId: role.id, name: role.name };
+    return {
+      roleId: role.id,
+      name: role.name,
+      permissions: this.bitmaskToFlags(role.permissions),
+      colorHex: role.color === 0 ? null : role.color,
+      hoist: role.hoist,
+      mentionable: role.mentionable,
+    };
   }
 
   async assignRole(
@@ -728,7 +754,23 @@ export class DiscordRestGateway implements DiscordGateway {
     const categories = rawChannels
       .filter((c) => c.type === ChannelType.GuildCategory)
       .slice(0, 30)
-      .map((c) => ({ id: c.id, name: c.name ?? 'Category' }));
+      .map((c) => {
+        const overwrites =
+          'permission_overwrites' in c && Array.isArray(c.permission_overwrites)
+            ? c.permission_overwrites
+                .filter((ow) => ow.type === 0)
+                .map((ow) => ({
+                  roleId: ow.id,
+                  allow: this.bitmaskToFlags(ow.allow),
+                  deny: this.bitmaskToFlags(ow.deny),
+                }))
+            : [];
+        return {
+          id: c.id,
+          name: c.name ?? 'Category',
+          ...(overwrites.length > 0 ? { overwrites } : {}),
+        };
+      });
 
     return {
       guildName: guild.name,

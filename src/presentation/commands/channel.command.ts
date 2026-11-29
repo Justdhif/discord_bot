@@ -304,6 +304,11 @@ const editChannelBuilder = new SlashCommandBuilder()
       .setName('remove_category')
       .setDescription('Keluarkan channel dari category saat ini (opsional)'),
   )
+  .addBooleanOption((opt) =>
+    opt
+      .setName('sync_category')
+      .setDescription('Samakan permission channel dengan category induknya (opsional)'),
+  )
   .addStringOption((opt) =>
     opt
       .setName('preset')
@@ -374,6 +379,7 @@ export const editChannelCommand: BotCommand = {
       emoji: interaction.options.getString('emoji'),
       parentId: interaction.options.getChannel('category')?.id ?? null,
       removeCategory: interaction.options.getBoolean('remove_category') ?? false,
+      syncCategory: interaction.options.getBoolean('sync_category') ?? false,
       topic: interaction.options.getString('topic'),
       preset: interaction.options.getString('preset') as ChannelPreset | null,
       targetRoleId: interaction.options.getRole('target_role')?.id ?? null,

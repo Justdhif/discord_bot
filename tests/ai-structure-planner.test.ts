@@ -38,11 +38,19 @@ function createStubGateway(calls: {
       };
     },
     async getChannelSummary(_guildId, channelId) {
+      const isCat = channelId.startsWith('cat-');
       return {
         channelId,
-        name: channelId.startsWith('cat-') ? '✦ ↳゛ 𝐎𝐋𝐃 𝐂𝐀𝐓 ˎˊ-' : '💬│general・chat',
-        kind: channelId.startsWith('cat-') ? 'category' : 'text',
-        parentId: 'cat-1',
+        name: isCat ? '✦ ↳゛ 𝐎𝐋𝐃 𝐂𝐀𝐓 ˎˊ-' : '💬│general・chat',
+        kind: isCat ? 'category' : 'text',
+        parentId: isCat ? null : 'cat-1',
+        topic: isCat ? null : 'Old topic',
+        overwrites: isCat
+          ? [
+              { targetId: 'everyone-id', targetType: 'role', allow: [], deny: ['ViewChannel'] },
+              { targetId: 'mod-id', targetType: 'role', allow: ['ViewChannel', 'SendMessages'], deny: [] },
+            ]
+          : [],
       };
     },
     async editChannel(input) {
@@ -541,7 +549,7 @@ describe('AI structure planner and prompt use cases', () => {
       categories: [],
     });
 
-    assert.deepEqual(calledModels, ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b']);
+    assert.deepEqual(calledModels, ['llama-3.3-70b-versatile', 'openai/gpt-oss-20b']);
     assert.equal(planned[0]?.name, '◈ 𝗢𝘄𝗻𝗲𝗿');
   });
 
@@ -743,5 +751,89 @@ describe('AI structure planner and prompt use cases', () => {
     assert.equal(formatFixedRoleName('🔥 Co-Owner'), '🔥│co owner');
     assert.equal(formatFixedRoleName('◈ 𝗩𝗜𝗣 𝗠𝗲𝗺𝗯𝗲𝗿'), '💎│vip member');
     assert.equal(formatFixedChannelName('Take Role', '🛡️', 'text'), '🛡️│take・role');
+  });
+
+  it('syncs channel permissions with parent category without calling AI and keeps untouched name on AI edits', async () => {
+    const calls: {
+      roles: CreateRoleInput[];
+      channels: CreateChannelInput[];
+      editedChannels: EditChannelInput[];
+    } = {
+      roles: [],
+      channels: [],
+      editedChannels: [],
+    };
+    let aiPlanChannelsCalls = 0;
+    let capturedPrompt = '';
+
+    const planner: StructurePlanner = {
+      async planRoles() {
+        return [];
+      },
+      async planCategories() {
+        return [];
+      },
+      async planChannels(prompt) {
+        aiPlanChannelsCalls += 1;
+        capturedPrompt = prompt;
+        return [
+          {
+            name: 'different random name',
+            emoji: '🎮',
+            kind: 'text',
+            parentId: null,
+            topic: 'Tempat ngobrol santai bareng member',
+            overwrites: [],
+            reasoning: 'Topik channel diperbarui.',
+          },
+        ];
+      },
+    };
+
+    const useCase = new ManageChannelsUseCase(createStubGateway(calls), planner);
+    const synced = await useCase.edit({
+      guildId: 'g1',
+      channelId: 'ch-10',
+      everyoneRoleId: 'everyone-id',
+      isCategory: false,
+      descriptionPrompt: 'tolong sinkronisasi akses nya dengan akses kategori nya',
+      name: null,
+      emoji: null,
+      parentId: null,
+      removeCategory: false,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+
+    assert.equal(aiPlanChannelsCalls, 0);
+    assert.equal(calls.editedChannels[0]?.name, undefined);
+    assert.equal(calls.editedChannels[0]?.overwrites?.length, 2);
+    assert.equal(calls.editedChannels[0]?.overwrites?.[1]?.targetId, 'mod-id');
+    assert.ok(synced.reasoning?.includes('disinkronkan langsung'));
+
+    await useCase.edit({
+      guildId: 'g1',
+      channelId: 'ch-10',
+      everyoneRoleId: 'everyone-id',
+      isCategory: false,
+      descriptionPrompt: 'ubah topik channel ini jadi tempat ngobrol santai',
+      name: null,
+      emoji: null,
+      parentId: null,
+      removeCategory: false,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+
+    assert.equal(aiPlanChannelsCalls, 1);
+    assert.ok(capturedPrompt.includes('[EDIT TARGET]'));
+    assert.equal(calls.editedChannels[1]?.name, undefined);
+    assert.equal(calls.editedChannels[1]?.topic, 'Tempat ngobrol santai bareng member');
   });
 });

@@ -162,7 +162,13 @@ export class ManageRolesUseCase {
       throw new ValidationError('Isi minimal satu perubahan (`name`, `emoji`, `permissions`, `color`, `hoist`, `mentionable`, atau `deskripsi`).');
     }
 
-    const existing = await this.gateway.ensureManageableRole(input.guildId, input.roleId);
+    const [existing, context] =
+      prompt.length > 0
+        ? await Promise.all([
+            this.gateway.ensureManageableRole(input.guildId, input.roleId),
+            this.gateway.getGuildStructureContext(input.guildId),
+          ])
+        : [await this.gateway.ensureManageableRole(input.guildId, input.roleId), null];
 
     let nextName: string | undefined;
     let nextPermissions: string[] | undefined;
@@ -176,15 +182,34 @@ export class ManageRolesUseCase {
       throw new ValidationError('Opsi `emoji` harus berupa emoji Unicode standar.');
     }
 
-    if (prompt.length > 0) {
+    if (prompt.length > 0 && context) {
       const safePrompt = requireNonEmptyText(prompt, 'Deskripsi edit role', 2000);
-      const context = await this.gateway.getGuildStructureContext(input.guildId);
-      const planned = (await this.planner.planRoles(safePrompt, context))[0];
+      const existingColor =
+        existing.colorHex !== undefined && existing.colorHex !== null
+          ? `#${existing.colorHex.toString(16).padStart(6, '0').toUpperCase()}`
+          : 'null';
+      const editPrompt = [
+        `[EDIT TARGET] Updating existing role (id=${existing.roleId}, currentName="${existing.name}", currentColor=${existingColor}, hoist=${existing.hoist ?? false}, mentionable=${existing.mentionable ?? false}, currentPermissions=${JSON.stringify(existing.permissions ?? [])}).`,
+        `Only modify fields the user asked to change. Keep untouched permissions, color, hoist, mentionable, and name identical.`,
+        `User request: ${safePrompt}`,
+      ].join(' ');
+      const planned = (await this.planner.planRoles(editPrompt, context))[0];
       if (planned) {
-        const baseName = requireNonEmptyText(input.name?.trim() || planned.name, 'Nama role', 100);
-        const chosenEmoji =
-          explicitEmoji ?? sanitizeSingleEmoji(baseName) ?? planned.emoji ?? inferRoleEmoji(baseName);
-        nextName = formatFixedRoleName(baseName, chosenEmoji);
+        const shouldRename =
+          Boolean(input.name?.trim()) ||
+          Boolean(explicitEmoji) ||
+          /\b(nama|namain|namai|rename|emoji|emot|ikon|icon)\b/i.test(safePrompt);
+        if (shouldRename) {
+          const baseName = requireNonEmptyText(
+            input.name?.trim() || planned.name || existing.name,
+            'Nama role',
+            100,
+          );
+          const chosenEmoji =
+            explicitEmoji ?? sanitizeSingleEmoji(baseName) ?? planned.emoji ?? inferRoleEmoji(baseName);
+          const candidate = formatFixedRoleName(baseName, chosenEmoji);
+          if (candidate !== existing.name) nextName = candidate;
+        }
         nextPermissions = parsePermissionList(input.permissionsRaw ?? planned.permissions.join(','));
         nextColorHex = parseOptionalHexColor(input.colorRaw ?? planned.colorHex);
         nextHoist = input.hoist ?? planned.hoist;
@@ -198,7 +223,8 @@ export class ManageRolesUseCase {
           : existing.name;
         const chosenEmoji =
           explicitEmoji ?? sanitizeSingleEmoji(baseName) ?? (await this.resolveRoleEmoji(baseName));
-        nextName = formatFixedRoleName(baseName, chosenEmoji);
+        const candidate = formatFixedRoleName(baseName, chosenEmoji);
+        if (candidate !== existing.name) nextName = candidate;
       }
       if (input.permissionsRaw !== null) {
         nextPermissions = parsePermissionList(input.permissionsRaw);

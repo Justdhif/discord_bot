@@ -49,8 +49,9 @@ export const CHANNEL_SCHEMA_HINT = `Return a JSON object with exact schema:
       "name": string (plain clean channel name WITHOUT brackets/emoji/symbols, e.g. "announcements" or "Event Stage"),
       "emoji": string (1 matching Unicode emoji for this channel, e.g. "📢" or "👋" or "🔊"),
       "kind": "text" | "voice" | "announcement" | "forum",
-      "parentId": string | null (ONLY set to a matching id from context.categories if the user explicitly asks to place the channel in a category using "category"/"kategori"; otherwise MUST be null),
+      "parentId": string | null (ONLY set to a matching id from context.categories if the user explicitly asks to place/move the channel in a category; otherwise MUST be null),
       "topic": string | null (short Indonesian channel description/topic for text/announcement, or null),
+      "syncCategory": boolean (optional, true ONLY when editing/moving a channel and permissions must match its category),
       "overwrites": Array<{ "roleId": string, "allow": string[], "deny": string[] }>,
       "reasoning": string (1 concise Indonesian sentence explaining emoji choice, channel type, category & permissions)
     }
@@ -181,6 +182,7 @@ export function parsePlannedChannels(raw: unknown): PlannedChannel[] {
       parentId: typeof item.parentId === 'string' && item.parentId.length > 0 ? item.parentId : null,
       topic: typeof item.topic === 'string' && item.topic.trim().length > 0 ? item.topic.trim() : null,
       overwrites: normalizeOverwrites(item.overwrites),
+      syncCategory: item.syncCategory === true,
       reasoning:
         typeof item.reasoning === 'string' && item.reasoning.trim()
           ? item.reasoning.trim()

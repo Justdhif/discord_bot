@@ -6,6 +6,7 @@ import {
   type Guild,
   type GuildMember,
   type OverwriteResolvable,
+  OverwriteType,
   PermissionFlagsBits,
   type PermissionResolvable,
   type Role,
@@ -160,11 +161,23 @@ export class DiscordGuildGateway implements DiscordGateway {
     if (!channel) {
       throw new NotFoundError('Channel atau category tidak ditemukan di server ini.');
     }
+    const overwrites =
+      'permissionOverwrites' in channel
+        ? channel.permissionOverwrites.cache.map((ow) => ({
+            targetId: ow.id,
+            targetType: (ow.type === OverwriteType.Role ? 'role' : 'member') as 'role' | 'member',
+            allow: ow.allow.toArray(),
+            deny: ow.deny.toArray(),
+          }))
+        : [];
+
     return {
       channelId: channel.id,
       name: channel.name,
       kind: this.channelTypeToKind(channel.type),
       parentId: channel.parentId ?? null,
+      topic: 'topic' in channel ? (channel.topic ?? null) : null,
+      overwrites,
     };
   }
 
@@ -417,11 +430,25 @@ export class DiscordGuildGateway implements DiscordGateway {
   async ensureManageableRole(
     guildId: string,
     roleId: string,
-  ): Promise<{ roleId: string; name: string }> {
+  ): Promise<{
+    roleId: string;
+    name: string;
+    permissions?: string[];
+    colorHex?: number | null;
+    hoist?: boolean;
+    mentionable?: boolean;
+  }> {
     const guild = await this.fetchGuild(guildId);
     const botMember = await this.fetchBotMember(guild);
     const role = await this.fetchManageableRole(guild, botMember, roleId);
-    return { roleId: role.id, name: role.name };
+    return {
+      roleId: role.id,
+      name: role.name,
+      permissions: role.permissions.toArray(),
+      colorHex: role.color === 0 ? null : role.color,
+      hoist: role.hoist,
+      mentionable: role.mentionable,
+    };
   }
 
   async assignRole(
@@ -648,7 +675,20 @@ export class DiscordGuildGateway implements DiscordGateway {
     const categories = guild.channels.cache
       .filter((c) => c.type === ChannelType.GuildCategory)
       .first(30)
-      .map((c) => ({ id: c.id, name: c.name }));
+      .map((c) => {
+        const overwrites = c.permissionOverwrites.cache
+          .filter((ow) => ow.type === OverwriteType.Role)
+          .map((ow) => ({
+            roleId: ow.id,
+            allow: ow.allow.toArray(),
+            deny: ow.deny.toArray(),
+          }));
+        return {
+          id: c.id,
+          name: c.name,
+          ...(overwrites.length > 0 ? { overwrites } : {}),
+        };
+      });
 
     return {
       guildName: guild.name,

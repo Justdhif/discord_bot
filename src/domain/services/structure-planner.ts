@@ -3,11 +3,15 @@ export interface GuildContextItem {
   name: string;
 }
 
+export interface GuildCategoryContextItem extends GuildContextItem {
+  overwrites?: PlannedPermissionOverwrite[];
+}
+
 export interface GuildStructureContext {
   guildName: string;
   everyoneRoleId: string;
   roles: GuildContextItem[];
-  categories: GuildContextItem[];
+  categories: GuildCategoryContextItem[];
 }
 
 export interface PlannedPermissionOverwrite {
@@ -48,6 +52,7 @@ export interface PlannedChannel {
   parentId: string | null;
   topic: string | null;
   overwrites: PlannedPermissionOverwrite[];
+  syncCategory?: boolean;
   reasoning: string;
 }
 
