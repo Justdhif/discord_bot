@@ -3,8 +3,15 @@ import {
   ButtonBuilder,
   ButtonStyle,
   type EmbedBuilder,
+  RoleSelectMenuBuilder,
   StringSelectMenuBuilder,
 } from 'discord.js';
+import {
+  encodeStatsMetricsMask,
+  getMetricOption,
+  getStatMetricValue,
+  SERVER_STAT_METRICS,
+} from '../../application/validation/server-stats-metrics.js';
 import type {
   BotActivityKind,
   BotPresenceConfig,
@@ -18,8 +25,10 @@ import type {
 import type {
   CleanupChannelsResult,
   CreatedChannelResult,
+  CreatedCustomStatsResult,
   CreatedRoleResult,
   GuildCountsSnapshot,
+  ServerStatMetric,
 } from '../../domain/services/discord-gateway.js';
 import {
   badge,
@@ -31,24 +40,163 @@ import {
 
 export const SELF_ROLE_BUTTON_PREFIX = 'selfrole:toggle:';
 export const SELF_ROLE_SELECT_ID = 'selfrole:select';
+export const STATS_BUILDER_PREFIX = 'stats:';
 
-export function formatServerStatsEmbed(counts: GuildCountsSnapshot): EmbedBuilder {
-  return createThemeEmbed('surface', 'Server Statistics', GLYPHS.anchor)
-    .setDescription(
-      [
-        `${badge(counts.guildName)}`,
-        '',
-        subtext('Ringkasan metrik member & struktur server saat ini'),
-      ].join('\n'),
-    )
-    .addFields(
-      { name: 'Total Members', value: `\`${counts.totalMembers}\``, inline: true },
-      { name: 'Humans', value: `\`${counts.humans}\``, inline: true },
-      { name: 'Bots', value: `\`${counts.bots}\``, inline: true },
-      { name: 'Channels', value: `\`${counts.channelCount}\``, inline: true },
-      { name: 'Roles', value: `\`${counts.roleCount}\``, inline: true },
-      { name: 'Boosts', value: `\`${counts.boostCount}\` (Tier ${counts.boostTier})`, inline: true },
+export function formatServerStatsEmbed(
+  counts: GuildCountsSnapshot,
+  selectedMetrics?: ServerStatMetric[],
+): EmbedBuilder {
+  const embed = createThemeEmbed('surface', 'Server Statistics', GLYPHS.anchor).setDescription(
+    [
+      `${badge(counts.guildName)}`,
+      '',
+      subtext('Ringkasan metrik member & struktur server saat ini'),
+    ].join('\n'),
+  );
+
+  if (selectedMetrics && selectedMetrics.length > 0) {
+    return embed.addFields(
+      selectedMetrics.map((metric) => {
+        const opt = getMetricOption(metric);
+        const title =
+          metric === 'role_members' && counts.targetRoleName
+            ? `${opt.emoji} ${counts.targetRoleName}`
+            : `${opt.emoji} ${opt.label}`;
+        return {
+          name: title,
+          value: `\`${getStatMetricValue(metric, counts)}\``,
+          inline: true,
+        };
+      }),
     );
+  }
+
+  const fields = [
+    { name: '👥 Total Members', value: `\`${counts.totalMembers}\``, inline: true },
+    { name: '🧑 Humans', value: `\`${counts.humans}\``, inline: true },
+    { name: '🤖 Bots', value: `\`${counts.bots}\``, inline: true },
+    { name: '🟢 Online', value: `\`${counts.onlineCount}\``, inline: true },
+    { name: '🪪 No Role', value: `\`${counts.noRoleCount}\``, inline: true },
+    { name: '📁 Channels', value: `\`${counts.channelCount}\``, inline: true },
+    { name: '🏷️ Roles', value: `\`${counts.roleCount}\``, inline: true },
+    { name: '💎 Boosts', value: `\`${counts.boostCount}\` (Tier ${counts.boostTier})`, inline: true },
+  ];
+
+  if (counts.targetRoleName && counts.roleMembersCount !== null) {
+    fields.push({
+      name: `🛡️ ${counts.targetRoleName}`,
+      value: `\`${counts.roleMembersCount}\``,
+      inline: true,
+    });
+  }
+
+  return embed.addFields(fields);
+}
+
+export function formatStatsBuilderMessage(
+  guildName: string,
+  ownerId: string,
+  metrics: ServerStatMetric[],
+  targetRoleId: string | null,
+): {
+  embeds: [EmbedBuilder];
+  components: Array<
+    | ActionRowBuilder<StringSelectMenuBuilder>
+    | ActionRowBuilder<RoleSelectMenuBuilder>
+    | ActionRowBuilder<ButtonBuilder>
+  >;
+} {
+  const mask = encodeStatsMetricsMask(metrics);
+  const roleToken = targetRoleId ?? '0';
+
+  const selectedLines = metrics.map((key) => {
+    const opt = getMetricOption(key);
+    const suffix =
+      key === 'role_members'
+        ? targetRoleId
+          ? ` (<@&${targetRoleId}>)`
+          : ' _(pilih role di bawah)_'
+        : '';
+    return `${GLYPHS.pointer} ${opt.emoji} **${opt.label}**${suffix}`;
+  });
+
+  const roleSummary = targetRoleId ? `<@&${targetRoleId}>` : '`Belum dipilih (opsional)`';
+
+  const embed = createThemeEmbed('info', 'Server Stats Builder', GLYPHS.spark).setDescription(
+    [
+      `${badge(guildName)} ${badge(`${metrics.length} metrics`)}`,
+      '',
+      sectionLabel('pilihan stats aktif'),
+      ...selectedLines,
+      '',
+      `${GLYPHS.branch} **Role Khusus:** ${roleSummary}`,
+      '',
+      subtext('Pilih metrik & role di bawah, lalu klik Create Stats Channels atau Preview Summary.'),
+    ].join('\n'),
+  );
+
+  const metricsMenu = new StringSelectMenuBuilder()
+    .setCustomId(`stats:metrics:${ownerId}:${roleToken}`)
+    .setPlaceholder('Pilih metrik stats yang ingin ditampilkan...')
+    .setMinValues(1)
+    .setMaxValues(SERVER_STAT_METRICS.length)
+    .addOptions(
+      SERVER_STAT_METRICS.map((opt) => ({
+        label: opt.label,
+        value: opt.key,
+        description: opt.description.slice(0, 100),
+        emoji: opt.emoji,
+        default: metrics.includes(opt.key),
+      })),
+    );
+
+  const roleMenu = new RoleSelectMenuBuilder()
+    .setCustomId(`stats:role:${ownerId}:${mask}`)
+    .setPlaceholder('Pilih role khusus (untuk metrik Role Holders)...')
+    .setMinValues(0)
+    .setMaxValues(1);
+  if (targetRoleId) {
+    roleMenu.setDefaultRoles(targetRoleId);
+  }
+
+  const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`stats:apply:${ownerId}:${mask}:${roleToken}`)
+      .setLabel('Create Stats Channels')
+      .setEmoji(GLYPHS.check)
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`stats:preview:${ownerId}:${mask}:${roleToken}`)
+      .setLabel('Preview Summary')
+      .setEmoji(GLYPHS.spark)
+      .setStyle(ButtonStyle.Secondary),
+  );
+
+  return {
+    embeds: [embed],
+    components: [
+      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(metricsMenu),
+      new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(roleMenu),
+      buttons,
+    ],
+  };
+}
+
+export function formatCustomStatsCreatedEmbed(result: CreatedCustomStatsResult): EmbedBuilder {
+  const channelLines = result.channels.map(
+    (ch) => `${GLYPHS.branch} <#${ch.channelId}> (\`${ch.name}\`)`,
+  );
+
+  return createThemeEmbed('success', 'Server Stats Created', GLYPHS.check).setDescription(
+    [
+      `${badge(result.counts.guildName)} ${badge(`${result.channels.length} counters`)}`,
+      '',
+      `${GLYPHS.pointer} **Category:** **${result.categoryName}**`,
+      ...channelLines,
+      '',
+      subtext('Counter voice channel terkunci dan siap menampilkan statistik server.'),
+    ].join('\n'),
+  );
 }
 
 export function formatSetupStatusEmbed(

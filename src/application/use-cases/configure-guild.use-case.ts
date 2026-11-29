@@ -2,9 +2,11 @@ import type { GuildConfig } from '../../domain/entities/guild-config.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { GuildConfigRepository } from '../../domain/repositories/guild-config.repository.js';
 import type {
+  CreatedCustomStatsResult,
   CreatedStatsChannels,
   DiscordGateway,
   GuildCountsSnapshot,
+  ServerStatMetric,
 } from '../../domain/services/discord-gateway.js';
 import {
   MAX_BANNER_BYTES,
@@ -105,8 +107,44 @@ export class ConfigureGuildUseCase {
     return { config: updated, channels, counts };
   }
 
-  async getServerStatsSnapshot(guildId: string): Promise<GuildCountsSnapshot> {
-    return this.gateway.getGuildCounts(guildId);
+  async setupCustomServerStats(
+    guildId: string,
+    metrics: ServerStatMetric[],
+    targetRoleId: string | null,
+  ): Promise<CreatedCustomStatsResult> {
+    if (metrics.length === 0) {
+      throw new ValidationError('Pilih minimal 1 metrik stats sebelum membuat channel.');
+    }
+    if (metrics.includes('role_members') && !targetRoleId) {
+      throw new ValidationError(
+        'Pilih role khusus pada menu Role Select untuk memakai metrik **Role Holders**.',
+      );
+    }
+
+    const counts = await this.gateway.getGuildCounts(guildId, targetRoleId);
+    const result = await this.gateway.createCustomStatsChannels(
+      { guildId, metrics, targetRoleId },
+      counts,
+    );
+
+    const byMetric = new Map(result.channels.map((ch) => [ch.metric, ch.channelId]));
+    const config = await this.configRepo.getByGuildId(guildId);
+    await this.configRepo.upsert({
+      ...config,
+      statsCategoryId: result.categoryId,
+      statsTotalChannelId: byMetric.get('total_members') ?? config.statsTotalChannelId,
+      statsHumansChannelId: byMetric.get('humans') ?? config.statsHumansChannelId,
+      statsBotsChannelId: byMetric.get('bots') ?? config.statsBotsChannelId,
+    });
+
+    return result;
+  }
+
+  async getServerStatsSnapshot(
+    guildId: string,
+    targetRoleId: string | null = null,
+  ): Promise<GuildCountsSnapshot> {
+    return this.gateway.getGuildCounts(guildId, targetRoleId);
   }
 
   private resolveBannerPatch(

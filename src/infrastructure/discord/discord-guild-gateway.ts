@@ -10,6 +10,8 @@ import {
   type PermissionResolvable,
   type Role,
 } from 'discord.js';
+import { formatFixedCategoryName } from '../../application/validation/channel-naming.js';
+import { buildStatChannelDisplayName } from '../../application/validation/server-stats-metrics.js';
 import type {
   BotActivityKind,
   BotPresenceConfig,
@@ -26,9 +28,12 @@ import type {
   CleanupChannelsResult,
   CreateChannelInput,
   CreatedChannelResult,
+  CreatedCustomStatChannel,
+  CreatedCustomStatsResult,
   CreatedRoleResult,
   CreatedStatsChannels,
   CreateRoleInput,
+  CustomStatsChannelsInput,
   DiscordGateway,
   GuildCountsSnapshot,
 } from '../../domain/services/discord-gateway.js';
@@ -345,15 +350,37 @@ export class DiscordGuildGateway implements DiscordGateway {
     await target.kick(reason);
   }
 
-  async getGuildCounts(guildId: string): Promise<GuildCountsSnapshot> {
+  async getGuildCounts(
+    guildId: string,
+    targetRoleId: string | null = null,
+  ): Promise<GuildCountsSnapshot> {
     const guild = await this.fetchGuild(guildId);
+    const fetchedGuild = await this.client.guilds
+      .fetch({ guild: guildId, withCounts: true })
+      .catch(() => guild);
     const members = await guild.members.fetch({ withPresences: false }).catch(() => guild.members.cache);
     const bots = members.filter((m) => m.user.bot).size;
     const totalMembers = Math.max(guild.memberCount, members.size);
     const humans = Math.max(0, totalMembers - bots);
-    const onlineCount = guild.members.cache.filter(
-      (m) => m.presence && m.presence.status !== 'offline',
+    const noRoleCount = members.filter(
+      (m) => !m.user.bot && m.roles.cache.filter((r) => r.id !== guild.id).size === 0,
     ).size;
+
+    let targetRoleName: string | null = null;
+    let roleMembersCount: number | null = null;
+    if (targetRoleId) {
+      const role = guild.roles.cache.get(targetRoleId) ??
+        (await guild.roles.fetch(targetRoleId).catch(() => null));
+      if (!role) {
+        throw new NotFoundError(`Role \`${targetRoleId}\` tidak ditemukan di server.`);
+      }
+      targetRoleName = role.name;
+      roleMembersCount = members.filter((m) => m.roles.cache.has(targetRoleId)).size;
+    }
+
+    const onlineCount =
+      fetchedGuild.approximatePresenceCount ??
+      guild.members.cache.filter((m) => m.presence && m.presence.status !== 'offline').size;
 
     return {
       guildName: guild.name,
@@ -361,6 +388,9 @@ export class DiscordGuildGateway implements DiscordGateway {
       humans,
       bots,
       onlineCount,
+      noRoleCount,
+      roleMembersCount,
+      targetRoleName,
       roleCount: guild.roles.cache.size,
       channelCount: guild.channels.cache.size,
       boostCount: guild.premiumSubscriptionCount ?? 0,
@@ -372,7 +402,24 @@ export class DiscordGuildGateway implements DiscordGateway {
     guildId: string,
     counts: GuildCountsSnapshot,
   ): Promise<CreatedStatsChannels> {
-    const guild = await this.fetchGuild(guildId);
+    const custom = await this.createCustomStatsChannels(
+      { guildId, metrics: ['total_members', 'humans', 'bots'], targetRoleId: null },
+      counts,
+    );
+    const byMetric = new Map(custom.channels.map((ch) => [ch.metric, ch.channelId]));
+    return {
+      categoryId: custom.categoryId,
+      totalChannelId: byMetric.get('total_members') ?? '',
+      humansChannelId: byMetric.get('humans') ?? '',
+      botsChannelId: byMetric.get('bots') ?? '',
+    };
+  }
+
+  async createCustomStatsChannels(
+    input: CustomStatsChannelsInput,
+    counts: GuildCountsSnapshot,
+  ): Promise<CreatedCustomStatsResult> {
+    const guild = await this.fetchGuild(input.guildId);
     const botMember = await this.fetchBotMember(guild);
 
     if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
@@ -387,38 +434,30 @@ export class DiscordGuildGateway implements DiscordGateway {
       },
     ];
 
+    const categoryName = formatFixedCategoryName('SERVER STATS');
     const category = await guild.channels.create({
-      name: '◈ SERVER STATS',
+      name: categoryName,
       type: ChannelType.GuildCategory,
       permissionOverwrites: lockedOverwrites,
     });
 
-    const totalChannel = await guild.channels.create({
-      name: `◈ Members: ${counts.totalMembers}`,
-      type: ChannelType.GuildVoice,
-      parent: category.id,
-      permissionOverwrites: lockedOverwrites,
-    });
-
-    const humansChannel = await guild.channels.create({
-      name: `◈ Humans: ${counts.humans}`,
-      type: ChannelType.GuildVoice,
-      parent: category.id,
-      permissionOverwrites: lockedOverwrites,
-    });
-
-    const botsChannel = await guild.channels.create({
-      name: `◈ Bots: ${counts.bots}`,
-      type: ChannelType.GuildVoice,
-      parent: category.id,
-      permissionOverwrites: lockedOverwrites,
-    });
+    const channels: CreatedCustomStatChannel[] = [];
+    for (const metric of input.metrics) {
+      const displayName = buildStatChannelDisplayName(metric, counts);
+      const created = await guild.channels.create({
+        name: displayName,
+        type: ChannelType.GuildVoice,
+        parent: category.id,
+        permissionOverwrites: lockedOverwrites,
+      });
+      channels.push({ metric, channelId: created.id, name: created.name });
+    }
 
     return {
       categoryId: category.id,
-      totalChannelId: totalChannel.id,
-      humansChannelId: humansChannel.id,
-      botsChannelId: botsChannel.id,
+      categoryName: category.name,
+      channels,
+      counts,
     };
   }
 

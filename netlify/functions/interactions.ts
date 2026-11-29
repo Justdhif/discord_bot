@@ -4,7 +4,7 @@ import {
   InteractionType,
   MessageFlags,
 } from 'discord.js';
-import { isEphemeralHttpInteraction } from '../../src/presentation/http/discord-http-interactions.js';
+import { resolveInitialHttpAck } from '../../src/presentation/http/discord-http-interactions.js';
 import {
   signInternalPayload,
   verifyDiscordSignature,
@@ -61,9 +61,5 @@ export default async function handler(req: Request): Promise<Response> {
     });
   }
 
-  const ephemeral = isEphemeralHttpInteraction(interaction);
-  return Response.json({
-    type: InteractionResponseType.DeferredChannelMessageWithSource,
-    data: ephemeral ? { flags: MessageFlags.Ephemeral } : undefined,
-  });
+  return Response.json(resolveInitialHttpAck(interaction));
 }

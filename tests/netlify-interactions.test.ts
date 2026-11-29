@@ -3,14 +3,20 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { describe, it } from 'node:test';
 import {
   type APIInteraction,
+  InteractionResponseType,
   InteractionType,
   MessageFlags,
   PermissionFlagsBits,
 } from 'discord.js';
+import {
+  decodeStatsMetricsMask,
+  encodeStatsMetricsMask,
+} from '../src/application/validation/server-stats-metrics.js';
 import type { AppUseCases } from '../src/presentation/commands/command-types.js';
 import {
   executeHttpInteraction,
   isEphemeralHttpInteraction,
+  resolveInitialHttpAck,
 } from '../src/presentation/http/discord-http-interactions.js';
 import {
   signInternalPayload,
@@ -65,6 +71,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     } as unknown as APIInteraction;
     const component = {
       type: InteractionType.MessageComponent,
+      data: { custom_id: 'verify:member' },
     } as unknown as APIInteraction;
 
     assert.equal(isEphemeralHttpInteraction(publicCmd), false);
@@ -72,19 +79,26 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(isEphemeralHttpInteraction(component), true);
   });
 
-  it('executes HTTP chat commands, enforces permissions, and handles components', async () => {
+  it('executes HTTP chat commands, stats builder interactions, and enforces permissions', async () => {
     let ensuredBotRoleForGuild: string | null = null;
+    let customStatsCall: { metrics: string[]; roleId: string | null } | null = null;
     const useCases = {
       configureGuild: {
-        async setupServerStats() {
+        async setupCustomServerStats(
+          _guildId: string,
+          metrics: string[],
+          roleId: string | null,
+        ) {
+          customStatsCall = { metrics, roleId };
           return {
-            channels: {
-              categoryId: 'c1',
-              totalChannelId: 't1',
-              humansChannelId: 'h1',
-              botsChannelId: 'b1',
-            },
-            counts: { totalMembers: 42 },
+            categoryId: 'c1',
+            categoryName: '✦ ↳゛ 𝐒𝐄𝐑𝐕𝐄𝐑 𝐒𝐓𝐀𝐓𝐒 ˎˊ-',
+            channels: metrics.map((metric, idx) => ({
+              metric,
+              channelId: `stat-${idx}`,
+              name: `counter-${metric}`,
+            })),
+            counts: { guildName: 'Aesthetic Guild' },
           };
         },
       },
@@ -130,8 +144,59 @@ describe('Netlify HTTP interactions & signature verification', () => {
     } as unknown as APIInteraction;
 
     const okRes = await executeHttpInteraction(adminInteraction, { rest, useCases });
-    assert.equal(okRes.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Created'));
+    assert.equal(okRes.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
+    assert.equal(okRes.components?.length, 3);
     assert.equal(ensuredBotRoleForGuild, 'g1');
+
+    const mask = encodeStatsMetricsMask(['bots', 'no_role_members', 'role_members']);
+    assert.deepEqual(decodeStatsMetricsMask(mask), ['bots', 'role_members', 'no_role_members']);
+
+    const roleSelectInteraction = {
+      id: 'int-role',
+      application_id: 'app-1',
+      token: 'tok-role',
+      version: 1,
+      type: InteractionType.MessageComponent,
+      guild_id: 'g1',
+      channel_id: 'ch1',
+      message: { id: 'msg-builder' },
+      member: {
+        permissions: PermissionFlagsBits.ManageGuild.toString(),
+        user: { id: 'u1', username: 'owner', discriminator: '0', avatar: null },
+      },
+      data: {
+        component_type: 6,
+        custom_id: `stats:role:u1:${encodeStatsMetricsMask(['bots', 'no_role_members'])}`,
+        values: ['777777777777777777'],
+      },
+    } as unknown as APIInteraction;
+
+    assert.equal(
+      resolveInitialHttpAck(roleSelectInteraction).type,
+      InteractionResponseType.DeferredMessageUpdate,
+    );
+    const updatedBuilder = await executeHttpInteraction(roleSelectInteraction, { rest, useCases });
+    assert.equal(updatedBuilder.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
+    assert.ok(updatedBuilder.embeds[0]?.description?.includes('<@&777777777777777777>'));
+
+    const applyInteraction = {
+      ...roleSelectInteraction,
+      data: {
+        component_type: 2,
+        custom_id: `stats:apply:u1:${mask}:777777777777777777`,
+      },
+    } as unknown as APIInteraction;
+
+    assert.equal(
+      resolveInitialHttpAck(applyInteraction).type,
+      InteractionResponseType.DeferredChannelMessageWithSource,
+    );
+    const createdRes = await executeHttpInteraction(applyInteraction, { rest, useCases });
+    assert.equal(createdRes.embeds[0]?.title, heading(GLYPHS.check, 'Server Stats Created'));
+    assert.deepEqual(customStatsCall, {
+      metrics: ['bots', 'role_members', 'no_role_members'],
+      roleId: '777777777777777777',
+    });
 
     const nonAdminInteraction = {
       ...adminInteraction,

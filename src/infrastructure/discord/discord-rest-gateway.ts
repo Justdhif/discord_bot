@@ -10,6 +10,8 @@ import {
   REST,
   Routes,
 } from 'discord.js';
+import { formatFixedCategoryName } from '../../application/validation/channel-naming.js';
+import { buildStatChannelDisplayName } from '../../application/validation/server-stats-metrics.js';
 import type { BotPresenceConfig } from '../../domain/entities/bot-profile.js';
 import {
   DomainError,
@@ -23,9 +25,12 @@ import type {
   CleanupChannelsResult,
   CreateChannelInput,
   CreatedChannelResult,
+  CreatedCustomStatChannel,
+  CreatedCustomStatsResult,
   CreatedRoleResult,
   CreatedStatsChannels,
   CreateRoleInput,
+  CustomStatsChannelsInput,
   DiscordGateway,
   GuildCountsSnapshot,
 } from '../../domain/services/discord-gateway.js';
@@ -406,7 +411,10 @@ export class DiscordRestGateway implements DiscordGateway {
     await this.rest.delete(Routes.guildMember(guildId, targetId), { reason });
   }
 
-  async getGuildCounts(guildId: string): Promise<GuildCountsSnapshot> {
+  async getGuildCounts(
+    guildId: string,
+    targetRoleId: string | null = null,
+  ): Promise<GuildCountsSnapshot> {
     const guild = (await this.rest.get(Routes.guild(guildId), {
       query: new URLSearchParams({ with_counts: 'true' }),
     })) as APIGuild & {
@@ -416,16 +424,25 @@ export class DiscordRestGateway implements DiscordGateway {
 
     const roles = (await this.rest.get(Routes.guildRoles(guildId))) as APIRole[];
     const channels = (await this.rest.get(Routes.guildChannels(guildId))) as APIChannel[];
-
-    const members = (await this.rest
-      .get(Routes.guildMembers(guildId), {
-        query: new URLSearchParams({ limit: '1000' }),
-      })
-      .catch(() => null)) as APIGuildMember[] | null;
+    const members = await this.fetchGuildMembersSample(guildId);
 
     const totalMembers = guild.approximate_member_count ?? members?.length ?? 0;
     const bots = members ? members.filter((m) => m.user?.bot).length : 0;
     const humans = Math.max(0, totalMembers - bots);
+    const noRoleCount = members
+      ? members.filter((m) => !m.user?.bot && m.roles.length === 0).length
+      : 0;
+
+    let targetRoleName: string | null = null;
+    let roleMembersCount: number | null = null;
+    if (targetRoleId) {
+      const role = roles.find((r) => r.id === targetRoleId);
+      if (!role) {
+        throw new NotFoundError(`Role \`${targetRoleId}\` tidak ditemukan di server.`);
+      }
+      targetRoleName = role.name;
+      roleMembersCount = members ? members.filter((m) => m.roles.includes(targetRoleId)).length : 0;
+    }
 
     return {
       guildName: guild.name,
@@ -433,6 +450,9 @@ export class DiscordRestGateway implements DiscordGateway {
       humans,
       bots,
       onlineCount: guild.approximate_presence_count ?? 0,
+      noRoleCount,
+      roleMembersCount,
+      targetRoleName,
       roleCount: roles.length,
       channelCount: channels.length,
       boostCount: guild.premium_subscription_count ?? 0,
@@ -444,7 +464,24 @@ export class DiscordRestGateway implements DiscordGateway {
     guildId: string,
     counts: GuildCountsSnapshot,
   ): Promise<CreatedStatsChannels> {
-    const { permissions } = await this.fetchBotPermissions(guildId);
+    const custom = await this.createCustomStatsChannels(
+      { guildId, metrics: ['total_members', 'humans', 'bots'], targetRoleId: null },
+      counts,
+    );
+    const byMetric = new Map(custom.channels.map((ch) => [ch.metric, ch.channelId]));
+    return {
+      categoryId: custom.categoryId,
+      totalChannelId: byMetric.get('total_members') ?? '',
+      humansChannelId: byMetric.get('humans') ?? '',
+      botsChannelId: byMetric.get('bots') ?? '',
+    };
+  }
+
+  async createCustomStatsChannels(
+    input: CustomStatsChannelsInput,
+    counts: GuildCountsSnapshot,
+  ): Promise<CreatedCustomStatsResult> {
+    const { permissions } = await this.fetchBotPermissions(input.guildId);
     this.assertPermission(
       permissions,
       PermissionFlagsBits.ManageChannels,
@@ -453,43 +490,66 @@ export class DiscordRestGateway implements DiscordGateway {
 
     const lockedOverwrites = [
       {
-        id: guildId,
+        id: input.guildId,
         type: 0,
         allow: PermissionFlagsBits.ViewChannel.toString(),
         deny: PermissionFlagsBits.Connect.toString(),
       },
     ];
 
-    const category = (await this.rest.post(Routes.guildChannels(guildId), {
+    const categoryName = formatFixedCategoryName('SERVER STATS');
+    const category = (await this.rest.post(Routes.guildChannels(input.guildId), {
       body: {
-        name: '◈ SERVER STATS',
+        name: categoryName,
         type: ChannelType.GuildCategory,
         permission_overwrites: lockedOverwrites,
       },
     })) as APIChannel;
 
-    const createVoice = (name: string) =>
-      this.rest.post(Routes.guildChannels(guildId), {
+    const channels: CreatedCustomStatChannel[] = [];
+    for (const metric of input.metrics) {
+      const displayName = buildStatChannelDisplayName(metric, counts);
+      const created = (await this.rest.post(Routes.guildChannels(input.guildId), {
         body: {
-          name,
+          name: displayName,
           type: ChannelType.GuildVoice,
           parent_id: category.id,
           permission_overwrites: lockedOverwrites,
         },
-      }) as Promise<APIChannel>;
-
-    const [totalChannel, humansChannel, botsChannel] = await Promise.all([
-      createVoice(`◈ Members: ${counts.totalMembers}`),
-      createVoice(`◈ Humans: ${counts.humans}`),
-      createVoice(`◈ Bots: ${counts.bots}`),
-    ]);
+      })) as APIChannel;
+      channels.push({ metric, channelId: created.id, name: created.name ?? displayName });
+    }
 
     return {
       categoryId: category.id,
-      totalChannelId: totalChannel.id,
-      humansChannelId: humansChannel.id,
-      botsChannelId: botsChannel.id,
+      categoryName: category.name ?? categoryName,
+      channels,
+      counts,
     };
+  }
+
+  private async fetchGuildMembersSample(guildId: string): Promise<APIGuildMember[] | null> {
+    const collected: APIGuildMember[] = [];
+    let after = '0';
+
+    for (let page = 0; page < 5; page++) {
+      const batch = (await this.rest
+        .get(Routes.guildMembers(guildId), {
+          query: new URLSearchParams({ limit: '1000', after }),
+        })
+        .catch(() => null)) as APIGuildMember[] | null;
+
+      if (!batch) {
+        return page === 0 ? null : collected;
+      }
+      collected.push(...batch);
+      if (batch.length < 1000) break;
+      const lastId = batch[batch.length - 1]?.user?.id;
+      if (!lastId) break;
+      after = lastId;
+    }
+
+    return collected;
   }
 
   async updateStatsChannelName(_guildId: string, channelId: string, name: string): Promise<void> {

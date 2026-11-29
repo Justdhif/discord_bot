@@ -7,6 +7,7 @@ import {
   type APIUser,
   ComponentType,
   type EmbedBuilder,
+  InteractionResponseType,
   InteractionType,
   MessageFlags,
   REST,
@@ -14,11 +15,13 @@ import {
 } from 'discord.js';
 import { assertCommandAllowed } from '../../application/validation/command-access.js';
 import type { ChannelPreset } from '../../application/validation/permission-parser.js';
+import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats-metrics.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type {
   ChannelKind,
   CleanupScope,
+  ServerStatMetric,
 } from '../../domain/services/discord-gateway.js';
 import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js';
 import type { AppUseCases } from '../commands/command-types.js';
@@ -30,8 +33,10 @@ import {
   formatSelfRolePanelMessage,
   formatServerStatsEmbed,
   formatSetupStatusEmbed,
+  formatStatsBuilderMessage,
   SELF_ROLE_BUTTON_PREFIX,
   SELF_ROLE_SELECT_ID,
+  STATS_BUILDER_PREFIX,
 } from '../formatters/admin.formatter.js';
 import {
   formatErrorEmbed,
@@ -41,6 +46,10 @@ import {
   formatVerifyPanelMessage,
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
+import {
+  handleStatsBuilderComponent,
+  isStatsUpdateAction,
+} from '../helpers/stats-builder-handler.js';
 
 const syncedBotRoleGuilds = new Set<string>();
 
@@ -51,7 +60,28 @@ export interface HttpInteractionPayload {
 }
 
 export function isEphemeralHttpInteraction(interaction: APIInteraction): boolean {
-  return interaction.type === InteractionType.MessageComponent;
+  return (
+    interaction.type === InteractionType.MessageComponent &&
+    !(interaction.data?.custom_id ?? '').startsWith(STATS_BUILDER_PREFIX)
+  );
+}
+
+export function resolveInitialHttpAck(interaction: APIInteraction): {
+  type: InteractionResponseType;
+  data?: { flags: number };
+} {
+  if (
+    interaction.type === InteractionType.MessageComponent &&
+    isStatsUpdateAction(interaction.data?.custom_id ?? '')
+  ) {
+    return { type: InteractionResponseType.DeferredMessageUpdate };
+  }
+
+  const ephemeral = isEphemeralHttpInteraction(interaction);
+  return {
+    type: InteractionResponseType.DeferredChannelMessageWithSource,
+    data: ephemeral ? { flags: MessageFlags.Ephemeral } : undefined,
+  };
 }
 
 class OptionReader {
@@ -197,15 +227,15 @@ async function handleChatCommand(
   }
 
   if (commandName === 'setup-stats') {
-    const { channels, counts } = await useCases.configureGuild.setupServerStats(guildId);
+    const initialRoleId = options.getSnowflake('role');
+    const initialMetrics: ServerStatMetric[] = initialRoleId
+      ? [...DEFAULT_STATS_METRICS, 'role_members']
+      : [...DEFAULT_STATS_METRICS];
+    const guildName = await fetchGuildName(rest, guildId);
+    const panel = formatStatsBuilderMessage(guildName, member.user.id, initialMetrics, initialRoleId);
     return {
-      embeds: [
-        formatSuccessEmbed(
-          'Server Stats Created',
-          `Counter aktif: <#${channels.totalChannelId}>, <#${channels.humansChannelId}>, <#${channels.botsChannelId}> (\`${counts.totalMembers}\` members).`,
-          'Counter otomatis diperbarui saat member bergabung atau keluar.',
-        ).toJSON(),
-      ],
+      embeds: panel.embeds.map((e) => e.toJSON()),
+      components: panel.components.map((c) => c.toJSON()),
     };
   }
 
@@ -336,7 +366,8 @@ async function handleChatCommand(
   }
 
   if (commandName === 'server-stats') {
-    const counts = await useCases.configureGuild.getServerStatsSnapshot(guildId);
+    const targetRoleId = options.getSnowflake('role');
+    const counts = await useCases.configureGuild.getServerStatsSnapshot(guildId, targetRoleId);
     return { embeds: [formatServerStatsEmbed(counts).toJSON()] };
   }
 
@@ -367,6 +398,29 @@ async function handleComponentInteraction(
   }
 
   const customId = interaction.data.custom_id;
+  if (customId.startsWith(STATS_BUILDER_PREFIX)) {
+    const guildName = await fetchGuildName(runtime.rest, guildId);
+    const values = 'values' in interaction.data ? interaction.data.values : [];
+    const memberPerms = interaction.member?.permissions
+      ? BigInt(interaction.member.permissions)
+      : null;
+
+    const outcome = await handleStatsBuilderComponent({
+      guildId,
+      guildName,
+      actorId: userId,
+      memberPermissionBits: memberPerms,
+      customId,
+      values,
+      useCases: runtime.useCases,
+    });
+
+    return {
+      embeds: outcome.embeds.map((e) => e.toJSON()),
+      components: outcome.components?.map((c) => c.toJSON()) ?? [],
+    };
+  }
+
   if (customId === VERIFY_BUTTON_ID) {
     const result = await runtime.useCases.verifyMember.verify(guildId, userId);
     const message =

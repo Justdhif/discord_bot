@@ -42,12 +42,26 @@ export interface CreatedRoleResult {
   colorHex: number | null;
 }
 
+export type ServerStatMetric =
+  | 'total_members'
+  | 'humans'
+  | 'bots'
+  | 'online'
+  | 'role_members'
+  | 'no_role_members'
+  | 'channels'
+  | 'roles'
+  | 'boosts';
+
 export interface GuildCountsSnapshot {
   guildName: string;
   totalMembers: number;
   humans: number;
   bots: number;
   onlineCount: number;
+  noRoleCount: number;
+  roleMembersCount: number | null;
+  targetRoleName: string | null;
   roleCount: number;
   channelCount: number;
   boostCount: number;
@@ -59,6 +73,25 @@ export interface CreatedStatsChannels {
   totalChannelId: string;
   humansChannelId: string;
   botsChannelId: string;
+}
+
+export interface CustomStatsChannelsInput {
+  guildId: string;
+  metrics: ServerStatMetric[];
+  targetRoleId: string | null;
+}
+
+export interface CreatedCustomStatChannel {
+  metric: ServerStatMetric;
+  channelId: string;
+  name: string;
+}
+
+export interface CreatedCustomStatsResult {
+  categoryId: string;
+  categoryName: string;
+  channels: CreatedCustomStatChannel[];
+  counts: GuildCountsSnapshot;
 }
 
 export type CleanupScope = 'all' | 'channels' | 'categories';
@@ -87,8 +120,12 @@ export interface DiscordGateway {
   toggleRole(guildId: string, userId: string, roleId: string, reason: string): Promise<'added' | 'removed'>;
   kickMember(guildId: string, actorId: string, targetId: string, reason: string): Promise<void>;
   ensureManageableRole(guildId: string, roleId: string): Promise<{ roleId: string; name: string }>;
-  getGuildCounts(guildId: string): Promise<GuildCountsSnapshot>;
+  getGuildCounts(guildId: string, targetRoleId?: string | null): Promise<GuildCountsSnapshot>;
   createStatsChannels(guildId: string, counts: GuildCountsSnapshot): Promise<CreatedStatsChannels>;
+  createCustomStatsChannels(
+    input: CustomStatsChannelsInput,
+    counts: GuildCountsSnapshot,
+  ): Promise<CreatedCustomStatsResult>;
   updateStatsChannelName(guildId: string, channelId: string, name: string): Promise<void>;
   getGuildStructureContext(guildId: string): Promise<GuildStructureContext>;
   updateBotUsername(username: string): Promise<{ username: string }>;

@@ -4,8 +4,13 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
+import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats-metrics.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
-import { formatSetupStatusEmbed } from '../formatters/admin.formatter.js';
+import type { ServerStatMetric } from '../../domain/services/discord-gateway.js';
+import {
+  formatSetupStatusEmbed,
+  formatStatsBuilderMessage,
+} from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
 import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
 import type { BotCommand } from './command-types.js';
@@ -40,9 +45,14 @@ const setupVerifyBuilder = new SlashCommandBuilder()
 
 const setupStatsBuilder = new SlashCommandBuilder()
   .setName('setup-stats')
-  .setDescription('Buat category & voice counter Server Stats otomatis')
+  .setDescription('Buka panel pemilih metrik Server Stats (bots, role, tanpa role, dll)')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-  .setContexts(InteractionContextType.Guild);
+  .setContexts(InteractionContextType.Guild)
+  .addRoleOption((opt) =>
+    opt
+      .setName('role')
+      .setDescription('Role target opsional untuk metrik Role Holders'),
+  );
 
 const setupStatusBuilder = new SlashCommandBuilder()
   .setName('setup-status')
@@ -90,21 +100,21 @@ export const setupVerifyCommand: BotCommand = {
 export const setupStatsCommand: BotCommand = {
   name: 'setup-stats',
   toJSON: () => setupStatsBuilder.toJSON(),
-  async execute(interaction, useCases) {
-    if (!interaction.guildId) return;
-    await interaction.deferReply();
-    const { channels, counts } = await useCases.configureGuild.setupServerStats(
-      interaction.guildId,
+  async execute(interaction) {
+    if (!interaction.guild || !interaction.guildId) return;
+    const initialRole = interaction.options.getRole('role');
+    const initialMetrics: ServerStatMetric[] = initialRole
+      ? [...DEFAULT_STATS_METRICS, 'role_members']
+      : [...DEFAULT_STATS_METRICS];
+
+    await interaction.reply(
+      formatStatsBuilderMessage(
+        interaction.guild.name,
+        interaction.user.id,
+        initialMetrics,
+        initialRole?.id ?? null,
+      ),
     );
-    await interaction.editReply({
-      embeds: [
-        formatSuccessEmbed(
-          'Server Stats Created',
-          `Counter aktif: <#${channels.totalChannelId}>, <#${channels.humansChannelId}>, <#${channels.botsChannelId}> (\`${counts.totalMembers}\` members).`,
-          'Counter otomatis diperbarui saat member bergabung atau keluar.',
-        ),
-      ],
-    });
   },
 };
 

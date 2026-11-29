@@ -67,6 +67,9 @@ function createStubGateway(calls: {
         humans: 1,
         bots: 0,
         onlineCount: 1,
+        noRoleCount: 0,
+        roleMembersCount: null,
+        targetRoleName: null,
         roleCount: 1,
         channelCount: 1,
         boostCount: 0,
@@ -79,6 +82,18 @@ function createStubGateway(calls: {
         totalChannelId: 't1',
         humansChannelId: 'h1',
         botsChannelId: 'b1',
+      };
+    },
+    async createCustomStatsChannels(input, counts) {
+      return {
+        categoryId: 'c1',
+        categoryName: '✦ ↳゛ 𝐒𝐄𝐑𝐕𝐄𝐑 𝐒𝐓𝐀𝐓𝐒 ˎˊ-',
+        channels: input.metrics.map((metric, idx) => ({
+          metric,
+          channelId: `stat-${idx}`,
+          name: `${metric}`,
+        })),
+        counts,
       };
     },
     async updateStatsChannelName() {},

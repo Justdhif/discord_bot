@@ -16,7 +16,12 @@ import type { AppUseCases } from '../commands/command-types.js';
 import {
   SELF_ROLE_BUTTON_PREFIX,
   SELF_ROLE_SELECT_ID,
+  STATS_BUILDER_PREFIX,
 } from '../formatters/admin.formatter.js';
+import {
+  handleStatsBuilderComponent,
+  isStatsUpdateAction,
+} from '../helpers/stats-builder-handler.js';
 import {
   formatErrorEmbed,
   formatSuccessEmbed,
@@ -224,6 +229,36 @@ export function registerEvents(
           policy: useCases.accessPolicy,
         });
         await command.execute(interaction, useCases);
+        return;
+      }
+
+      if (
+        (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isRoleSelectMenu()) &&
+        interaction.customId.startsWith(STATS_BUILDER_PREFIX)
+      ) {
+        if (!interaction.guild || !interaction.guildId) return;
+        const shouldUpdate = isStatsUpdateAction(interaction.customId);
+        if (shouldUpdate) {
+          await interaction.deferUpdate();
+        } else {
+          await interaction.deferReply();
+        }
+
+        const values = interaction.isButton() ? [] : interaction.values;
+        const outcome = await handleStatsBuilderComponent({
+          guildId: interaction.guildId,
+          guildName: interaction.guild.name,
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          values,
+          useCases,
+        });
+
+        await interaction.editReply({
+          embeds: outcome.embeds,
+          components: outcome.components ?? [],
+        });
         return;
       }
 
