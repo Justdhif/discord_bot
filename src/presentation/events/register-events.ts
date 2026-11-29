@@ -8,7 +8,9 @@ import {
   MessageFlags,
   type StringSelectMenuInteraction,
 } from 'discord.js';
+import { assertCommandAllowed } from '../../application/validation/command-access.js';
 import type { InviteCache } from '../../infrastructure/discord/invite-cache.js';
+import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js';
 import { COMMAND_MAP } from '../commands/command-registry.js';
 import type { AppUseCases } from '../commands/command-types.js';
 import {
@@ -215,6 +217,12 @@ export function registerEvents(
       if (interaction.isChatInputCommand()) {
         const command = COMMAND_MAP.get(interaction.commandName);
         if (!command) return;
+        assertCommandAllowed({
+          userId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS[command.name] ?? null,
+          policy: useCases.accessPolicy,
+        });
         await command.execute(interaction, useCases);
         return;
       }

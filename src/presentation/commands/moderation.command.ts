@@ -1,6 +1,5 @@
 import {
   InteractionContextType,
-  MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
@@ -27,7 +26,7 @@ export const kickCommand: BotCommand = {
     const target = interaction.options.getUser('member', true);
     const reasonInput = interaction.options.getString('reason');
 
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply();
     const { reason } = await useCases.moderateMember.kick({
       guildId: interaction.guildId,
       actorId: interaction.user.id,

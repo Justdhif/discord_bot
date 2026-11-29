@@ -9,20 +9,18 @@ import {
   type EmbedBuilder,
   InteractionType,
   MessageFlags,
-  PermissionFlagsBits,
   REST,
   Routes,
 } from 'discord.js';
+import { assertCommandAllowed } from '../../application/validation/command-access.js';
 import type { ChannelPreset } from '../../application/validation/permission-parser.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
-import {
-  PermissionError,
-  ValidationError,
-} from '../../domain/errors/domain-error.js';
+import { ValidationError } from '../../domain/errors/domain-error.js';
 import type {
   ChannelKind,
   CleanupScope,
 } from '../../domain/services/discord-gateway.js';
+import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js';
 import type { AppUseCases } from '../commands/command-types.js';
 import {
   formatCleanupResultEmbed,
@@ -44,22 +42,7 @@ import {
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
 
-const PUBLIC_COMMANDS = new Set(['server-stats']);
 const syncedBotRoleGuilds = new Set<string>();
-
-const COMMAND_REQUIRED_PERMISSIONS: Partial<Record<string, bigint>> = {
-  'setup-verify': PermissionFlagsBits.ManageGuild,
-  'setup-stats': PermissionFlagsBits.ManageGuild,
-  'setup-status': PermissionFlagsBits.ManageGuild,
-  'create-category': PermissionFlagsBits.ManageChannels,
-  'create-channel': PermissionFlagsBits.ManageChannels,
-  'cleanup-server': PermissionFlagsBits.Administrator,
-  'create-role': PermissionFlagsBits.ManageRoles,
-  'give-role': PermissionFlagsBits.ManageRoles,
-  'take-role': PermissionFlagsBits.ManageRoles,
-  'role-panel': PermissionFlagsBits.ManageRoles,
-  kick: PermissionFlagsBits.KickMembers,
-};
 
 export interface HttpInteractionPayload {
   embeds: Array<ReturnType<EmbedBuilder['toJSON']>>;
@@ -68,13 +51,7 @@ export interface HttpInteractionPayload {
 }
 
 export function isEphemeralHttpInteraction(interaction: APIInteraction): boolean {
-  if (interaction.type === InteractionType.MessageComponent) {
-    return true;
-  }
-  if (interaction.type === InteractionType.ApplicationCommand) {
-    return !PUBLIC_COMMANDS.has(interaction.data.name);
-  }
-  return true;
+  return interaction.type === InteractionType.MessageComponent;
 }
 
 class OptionReader {
@@ -136,24 +113,6 @@ function formatUserTag(user: APIUser): string {
   return user.discriminator === '0' ? user.username : `${user.username}#${user.discriminator}`;
 }
 
-function assertMemberPermission(
-  interaction: APIChatInputApplicationCommandInteraction,
-  commandName: string,
-): void {
-  const required = COMMAND_REQUIRED_PERMISSIONS[commandName];
-  if (!required) return;
-
-  const rawPerms = interaction.member?.permissions;
-  if (!rawPerms) {
-    throw new PermissionError('Command ini hanya dapat digunakan di dalam server.');
-  }
-  const perms = BigInt(rawPerms);
-  const isAdmin = (perms & PermissionFlagsBits.Administrator) !== 0n;
-  if (!isAdmin && (perms & required) !== required) {
-    throw new PermissionError('Anda tidak memiliki izin yang dibutuhkan untuk menjalankan command ini.');
-  }
-}
-
 export interface HttpInteractionRuntime {
   rest: REST;
   useCases: AppUseCases;
@@ -192,7 +151,12 @@ async function handleChatCommand(
   }
 
   const commandName = interaction.data.name;
-  assertMemberPermission(interaction, commandName);
+  assertCommandAllowed({
+    userId: member.user.id,
+    memberPermissionBits: interaction.member?.permissions ? BigInt(interaction.member.permissions) : null,
+    requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS[commandName] ?? null,
+    policy: runtime.useCases.accessPolicy,
+  });
 
   const actor = member.user;
   const options = new OptionReader(

@@ -2,6 +2,7 @@ import type {
   ChatInputCommandInteraction,
   RESTPostAPIChatInputApplicationCommandsJSONBody,
 } from 'discord.js';
+import type { CommandAccessPolicy } from '../../application/validation/command-access.js';
 import type { ConfigureGuildUseCase } from '../../application/use-cases/configure-guild.use-case.js';
 import type { HandleMemberEventsUseCase } from '../../application/use-cases/handle-member-events.use-case.js';
 import type { LevelMemberUseCase } from '../../application/use-cases/level-member.use-case.js';
@@ -22,6 +23,7 @@ export interface AppUseCases {
   manageChannels: ManageChannelsUseCase;
   moderateMember: ModerateMemberUseCase;
   manageBotProfile: ManageBotProfileUseCase;
+  accessPolicy: CommandAccessPolicy;
 }
 
 export interface BotCommand {

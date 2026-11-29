@@ -68,7 +68,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     } as unknown as APIInteraction;
 
     assert.equal(isEphemeralHttpInteraction(publicCmd), false);
-    assert.equal(isEphemeralHttpInteraction(adminCmd), true);
+    assert.equal(isEphemeralHttpInteraction(adminCmd), false);
     assert.equal(isEphemeralHttpInteraction(component), true);
   });
 
@@ -98,6 +98,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
           return { status: 'verified', roleId: 'role-99' };
         },
       },
+      accessPolicy: { allowedUserIds: new Set<string>() },
     } as unknown as AppUseCases;
 
     const rest = {
@@ -143,6 +144,16 @@ describe('Netlify HTTP interactions & signature verification', () => {
     const deniedRes = await executeHttpInteraction(nonAdminInteraction, { rest, useCases });
     assert.equal(deniedRes.flags, MessageFlags.Ephemeral);
     assert.equal(deniedRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
+
+    const lockedUseCases = {
+      ...useCases,
+      accessPolicy: { allowedUserIds: new Set(['999999999999999999']) },
+    } as unknown as AppUseCases;
+    const unlistedAdminRes = await executeHttpInteraction(adminInteraction, {
+      rest,
+      useCases: lockedUseCases,
+    });
+    assert.equal(unlistedAdminRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
 
     const verifyClick = {
       id: 'int-2',

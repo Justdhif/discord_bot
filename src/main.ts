@@ -71,6 +71,7 @@ async function bootstrap(): Promise<void> {
     manageChannels: new ManageChannelsUseCase(gateway, structurePlanner),
     moderateMember: new ModerateMemberUseCase(gateway),
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
+    accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
   };
 
   registerEvents(client, useCases, inviteCache);

@@ -1,7 +1,6 @@
 import {
   ChannelType,
   InteractionContextType,
-  MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
@@ -66,7 +65,7 @@ export const setupVerifyCommand: BotCommand = {
       throw new ValidationError('Channel verifikasi tidak valid atau tidak mendukung pengiriman pesan.');
     }
 
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply();
     const { roleName } = await useCases.configureGuild.setVerifyConfig(
       interaction.guildId,
       channel.id,
@@ -93,7 +92,7 @@ export const setupStatsCommand: BotCommand = {
   toJSON: () => setupStatsBuilder.toJSON(),
   async execute(interaction, useCases) {
     if (!interaction.guildId) return;
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply();
     const { channels, counts } = await useCases.configureGuild.setupServerStats(
       interaction.guildId,
     );
@@ -117,7 +116,6 @@ export const setupStatusCommand: BotCommand = {
     const config = await useCases.configureGuild.getConfig(interaction.guildId);
     await interaction.reply({
       embeds: [formatSetupStatusEmbed(interaction.guild.name, config)],
-      flags: MessageFlags.Ephemeral,
     });
   },
 };

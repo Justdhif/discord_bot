@@ -1,7 +1,6 @@
 import {
   ChannelType,
   InteractionContextType,
-  MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
@@ -116,7 +115,7 @@ export const createCategoryCommand: BotCommand = {
   toJSON: () => createCategoryBuilder.toJSON(),
   async execute(interaction, useCases) {
     if (!interaction.guild || !interaction.guildId) return;
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply();
 
     const { channels, reasonings } = await useCases.manageChannels.create({
       guildId: interaction.guildId,
@@ -144,7 +143,7 @@ export const createChannelCommand: BotCommand = {
   toJSON: () => createChannelBuilder.toJSON(),
   async execute(interaction, useCases) {
     if (!interaction.guild || !interaction.guildId) return;
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply();
 
     const { channels, reasonings } = await useCases.manageChannels.create({
       guildId: interaction.guildId,
@@ -205,7 +204,7 @@ export const cleanupServerCommand: BotCommand = {
   toJSON: () => cleanupServerBuilder.toJSON(),
   async execute(interaction, useCases) {
     if (!interaction.guildId) return;
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply();
 
     const result = await useCases.manageChannels.cleanup({
       guildId: interaction.guildId,
