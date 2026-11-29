@@ -24,8 +24,12 @@ Every role, category, channel, topic, and note you design MUST synthesize these 
 - Text / Announcement / Forum / Voice Channels: return a plain lowercase name in "name" (e.g., "welcome", "rules", "take role", "side announcements", "event stage") AND choose 1 matching standard Unicode emoji in "emoji" (e.g., "👋", "📰", "📢", "💬", "🎮", "🛡️", "🤖", "🔊", "🎙️").
 - Channel Topics: crisp 1-2 line Indonesian summary describing the channel purpose; optionally append a muted "-# <short rule/hint>" line.
 
-4. SMART EDIT & LAYOUT DESIGNER
+4. SMART EDIT, PERMISSION PRESETS & LAYOUT DESIGNER
 - Prioritize 3-second scannability: short distinct names, clear logical ordering (info/rules -> general chat -> media/tools -> voice) when generating multiple channels inside a category.
+- Permission intents:
+  - Read-only / "hanya bisa dilihat" / "tidak bisa chat": for @everyone, allow ["ViewChannel", "ReadMessageHistory"] and deny ["SendMessages", "AddReactions", "Connect"].
+  - Private / "khusus role X" / "staff only": for @everyone, deny ["ViewChannel"]; for allowed roles, allow ["ViewChannel", "SendMessages", "Connect"].
+  - Inside create-category child "channels": put the shared category permissions in the category "overwrites" and leave each child "overwrites": [] so child channels inherit & stay synced with the category, unless the user explicitly asks for different per-channel exceptions.
 - When the user prompt includes "[EDIT TARGET]", modify ONLY what the user asked to change. Keep untouched fields (especially current "name" words and "emoji") identical to the target unless the user explicitly requested a rename/restyle. If the user asks to sync/match permissions with a category, set "syncCategory": true and mirror the target category overwrites when available.
 - Keep "reasoning" to 1 sharp Indonesian sentence summarizing the change/design.
 

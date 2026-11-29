@@ -141,13 +141,18 @@ export class ManageChannelsUseCase {
         ? formatFixedCategoryName(rawName)
         : formatFixedChannelName(rawName, await this.resolveEmoji(rawName, kind), kind);
     const topic = input.topic?.trim() ? input.topic.trim().slice(0, 1024) : null;
-    const overwrites = buildChannelOverwrites({
+    const manualOverwrites = buildChannelOverwrites({
       everyoneRoleId: input.everyoneRoleId,
       preset: input.preset,
       targetRoleId: input.targetRoleId,
       allowRaw: input.allowRaw,
       denyRaw: input.denyRaw,
     });
+    const overwrites =
+      manualOverwrites.length === 0 && kind !== 'category' && input.parentId
+        ? ((await this.gateway.getChannelSummary(input.guildId, input.parentId).catch(() => null))
+            ?.overwrites ?? [])
+        : manualOverwrites;
 
     const channel = await this.gateway.createChannel({
       guildId: input.guildId,
@@ -409,13 +414,14 @@ export class ManageChannelsUseCase {
         );
         const name = formatFixedCategoryName(rawCatName);
         const aiOverwrites = sanitizePlannedOverwrites(planned.overwrites, validRoleIds);
+        const categoryOverwrites = manualOverwrites.length > 0 ? manualOverwrites : aiOverwrites;
         const createdCategory = await this.gateway.createChannel({
           guildId: input.guildId,
           name,
           kind: 'category',
           parentId: null,
           topic: null,
-          overwrites: manualOverwrites.length > 0 ? manualOverwrites : aiOverwrites,
+          overwrites: categoryOverwrites,
         });
         channels.push(createdCategory);
         reasonings.push(planned.reasoning);
@@ -431,10 +437,11 @@ export class ManageChannelsUseCase {
             (child.kind === 'text' || child.kind === 'announcement') && child.topic?.trim()
               ? child.topic.trim().slice(0, 1024)
               : null;
+          const plannedChildOverwrites = sanitizePlannedOverwrites(child.overwrites, validRoleIds);
           const childOverwrites =
-            manualOverwrites.length > 0
-              ? []
-              : sanitizePlannedOverwrites(child.overwrites, validRoleIds);
+            manualOverwrites.length > 0 || plannedChildOverwrites.length === 0
+              ? categoryOverwrites
+              : plannedChildOverwrites;
 
           const createdChild = await this.gateway.createChannel({
             guildId: input.guildId,
@@ -476,6 +483,19 @@ export class ManageChannelsUseCase {
           ? rawTopic.trim().slice(0, 1024)
           : null;
       const aiOverwrites = sanitizePlannedOverwrites(planned.overwrites, validRoleIds);
+      const syncedParentOverwrites =
+        manualOverwrites.length === 0 &&
+        resolvedParent &&
+        (planned.syncCategory || aiOverwrites.length === 0)
+          ? ((await this.gateway.getChannelSummary(input.guildId, resolvedParent).catch(() => null))
+              ?.overwrites ?? [])
+          : [];
+      const resolvedOverwrites =
+        manualOverwrites.length > 0
+          ? manualOverwrites
+          : planned.syncCategory || aiOverwrites.length === 0
+            ? syncedParentOverwrites
+            : aiOverwrites;
 
       const created = await this.gateway.createChannel({
         guildId: input.guildId,
@@ -483,7 +503,7 @@ export class ManageChannelsUseCase {
         kind,
         parentId: resolvedParent,
         topic,
-        overwrites: manualOverwrites.length > 0 ? manualOverwrites : aiOverwrites,
+        overwrites: resolvedOverwrites,
       });
 
       channels.push(created);

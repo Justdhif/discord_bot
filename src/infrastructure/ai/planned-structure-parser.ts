@@ -35,7 +35,7 @@ export const CATEGORY_SCHEMA_HINT = `Return a JSON object with exact schema:
         "emoji": string (1 matching Unicode emoji for this channel, e.g. "👋" or "📰" or "🔊"),
         "kind": "text" | "voice" | "announcement" | "forum",
         "topic": string | null,
-        "overwrites": Array<{ "roleId": string, "allow": string[], "deny": string[] }>
+        "overwrites": Array<{ "roleId": string, "allow": string[], "deny": string[] }> (leave [] to inherit & sync category overwrites unless per-channel rules differ)
       }> (ONLY populate when user explicitly asks to create channels inside the category; otherwise []),
       "reasoning": string (1 concise Indonesian sentence explaining category, channels & access rules)
     }

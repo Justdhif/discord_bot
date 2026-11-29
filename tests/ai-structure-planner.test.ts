@@ -366,6 +366,9 @@ describe('AI structure planner and prompt use cases', () => {
     assert.equal(withChannels.channels[3]?.kind, 'voice');
     assert.equal(withChannels.channels[3]?.name, '🔊│voice・c');
     assert.equal(withChannels.channels[3]?.parentId, withChannels.channels[0]?.channelId);
+    assert.deepEqual(calls.channels[1]?.overwrites, calls.channels[0]?.overwrites);
+    assert.deepEqual(calls.channels[2]?.overwrites, calls.channels[0]?.overwrites);
+    assert.deepEqual(calls.channels[3]?.overwrites, calls.channels[0]?.overwrites);
 
     const manualChannel = await useCase.create({
       guildId: 'g1',
