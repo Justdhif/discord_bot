@@ -7,6 +7,11 @@ import type {
   DiscordGateway,
 } from '../../domain/services/discord-gateway.js';
 import type { StructurePlanner } from '../../domain/services/structure-planner.js';
+import {
+  formatFixedCategoryName,
+  formatFixedChannelName,
+  inferChannelEmoji,
+} from '../validation/channel-naming.js';
 import { requireNonEmptyText } from '../validation/input-guards.js';
 import {
   buildChannelOverwrites,
@@ -67,11 +72,15 @@ export class ManageChannelsUseCase {
     }
 
     const kind: ChannelKind = input.isCategory ? 'category' : (input.kind ?? 'text');
-    const name = requireNonEmptyText(
+    const rawName = requireNonEmptyText(
       input.name,
       kind === 'category' ? 'Nama category' : 'Nama channel',
       100,
     );
+    const name =
+      kind === 'category'
+        ? formatFixedCategoryName(rawName)
+        : formatFixedChannelName(rawName, await this.resolveEmoji(rawName, kind), kind);
     const topic = input.topic?.trim() ? input.topic.trim().slice(0, 1024) : null;
     const overwrites = buildChannelOverwrites({
       everyoneRoleId: input.everyoneRoleId,
@@ -140,11 +149,12 @@ export class ManageChannelsUseCase {
       for (const planned of plannedItems) {
         if (channels.length >= MAX_TOTAL_CREATED) break;
 
-        const name = requireNonEmptyText(
+        const rawCatName = requireNonEmptyText(
           plannedItems.length === 1 && input.name ? input.name : planned.name,
           'Nama category',
           100,
         );
+        const name = formatFixedCategoryName(rawCatName);
         const aiOverwrites = sanitizePlannedOverwrites(planned.overwrites, validRoleIds);
         const createdCategory = await this.gateway.createChannel({
           guildId: input.guildId,
@@ -162,7 +172,8 @@ export class ManageChannelsUseCase {
         for (const child of planned.channels) {
           if (channels.length >= MAX_TOTAL_CREATED) break;
 
-          const childName = requireNonEmptyText(child.name, 'Nama channel', 100);
+          const rawChildName = requireNonEmptyText(child.name, 'Nama channel', 100);
+          const childName = formatFixedChannelName(rawChildName, child.emoji, child.kind);
           const childTopic =
             (child.kind === 'text' || child.kind === 'announcement') && child.topic?.trim()
               ? child.topic.trim().slice(0, 1024)
@@ -195,11 +206,12 @@ export class ManageChannelsUseCase {
 
     for (const planned of plannedItems) {
       const kind: ChannelKind = input.kind ?? planned.kind;
-      const name = requireNonEmptyText(
+      const rawName = requireNonEmptyText(
         plannedItems.length === 1 && input.name ? input.name : planned.name,
         'Nama channel',
         100,
       );
+      const name = formatFixedChannelName(rawName, planned.emoji, kind);
       const resolvedParent =
         input.parentId ??
         (allowAiParent && planned.parentId && validCategoryIds.has(planned.parentId)
@@ -226,5 +238,20 @@ export class ManageChannelsUseCase {
     }
 
     return { channels, reasonings };
+  }
+
+  private async resolveEmoji(
+    name: string,
+    kind: Exclude<ChannelKind, 'category'>,
+  ): Promise<string> {
+    try {
+      if (this.planner.pickChannelEmoji) {
+        const picked = await this.planner.pickChannelEmoji(name, kind);
+        if (picked) return picked;
+      }
+    } catch {
+      // Fallback to deterministic keyword emoji when AI key is absent or unavailable.
+    }
+    return inferChannelEmoji(name, kind);
   }
 }

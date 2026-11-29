@@ -27,6 +27,7 @@ export interface PlannedRole {
 
 export interface PlannedCategoryChildChannel {
   name: string;
+  emoji?: string | null;
   kind: 'text' | 'voice' | 'announcement' | 'forum';
   topic: string | null;
   overwrites: PlannedPermissionOverwrite[];
@@ -41,6 +42,7 @@ export interface PlannedCategory {
 
 export interface PlannedChannel {
   name: string;
+  emoji?: string | null;
   kind: 'text' | 'voice' | 'announcement' | 'forum';
   parentId: string | null;
   topic: string | null;
@@ -52,4 +54,5 @@ export interface StructurePlanner {
   planRoles(prompt: string, context: GuildStructureContext): Promise<PlannedRole[]>;
   planCategories(prompt: string, context: GuildStructureContext): Promise<PlannedCategory[]>;
   planChannels(prompt: string, context: GuildStructureContext): Promise<PlannedChannel[]>;
+  pickChannelEmoji?(name: string, kind: 'text' | 'voice' | 'announcement' | 'forum'): Promise<string | null>;
 }

@@ -22,6 +22,15 @@ export class FallbackStructurePlanner implements StructurePlanner {
     return this.executeWithFallback((planner) => planner.planChannels(prompt, context));
   }
 
+  pickChannelEmoji(
+    name: string,
+    kind: 'text' | 'voice' | 'announcement' | 'forum',
+  ): Promise<string | null> {
+    return this.executeWithFallback((planner) =>
+      planner.pickChannelEmoji ? planner.pickChannelEmoji(name, kind) : Promise.resolve(null),
+    );
+  }
+
   private async executeWithFallback<T>(run: (planner: StructurePlanner) => Promise<T>): Promise<T> {
     const errors: string[] = [];
 

@@ -11,9 +11,11 @@ import { buildAestheticSystemPrompt } from './aesthetic-system-prompt.js';
 import {
   CATEGORY_SCHEMA_HINT,
   CHANNEL_SCHEMA_HINT,
+  EMOJI_SCHEMA_HINT,
   parsePlannedCategories,
   parsePlannedChannels,
   parsePlannedRoles,
+  parseSingleEmoji,
   ROLE_SCHEMA_HINT,
 } from './planned-structure-parser.js';
 
@@ -52,6 +54,18 @@ export class GroqStructurePlanner implements StructurePlanner {
   async planChannels(prompt: string, context: GuildStructureContext): Promise<PlannedChannel[]> {
     const raw = await this.completeJson(CHANNEL_SCHEMA_HINT, prompt, context);
     return parsePlannedChannels(raw);
+  }
+
+  async pickChannelEmoji(
+    name: string,
+    kind: 'text' | 'voice' | 'announcement' | 'forum',
+  ): Promise<string | null> {
+    const raw = await this.completeJson(
+      EMOJI_SCHEMA_HINT,
+      `Pick 1 matching Unicode emoji for Discord ${kind} channel named "${name}".`,
+      { guildName: 'Discord', everyoneRoleId: '0', roles: [], categories: [] },
+    );
+    return parseSingleEmoji(raw);
   }
 
   private async completeJson(

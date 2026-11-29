@@ -235,6 +235,7 @@ describe('AI structure planner and prompt use cases', () => {
     });
 
     assert.equal(outcome.channels[0]?.parentId, 'cat-1');
+    assert.equal(outcome.channels[0]?.name, '「🛡️」┆staff-lounge');
     assert.equal(calls.channels[0]?.overwrites.length, 2);
 
     const noCategoryOutcome = await useCase.create({
@@ -270,9 +271,9 @@ describe('AI structure planner and prompt use cases', () => {
             name: '◈ 𝗖𝗔𝗧𝗘𝗚𝗢𝗥𝗬 𝗕',
             overwrites: [{ roleId: 'everyone-id', allow: ['ViewChannel'], deny: [] }],
             channels: [
-              { name: '◈・channel-a', kind: 'text', topic: null, overwrites: [] },
-              { name: '◈・channel-b', kind: 'text', topic: null, overwrites: [] },
-              { name: '🔊 Voice C', kind: 'voice', topic: null, overwrites: [] },
+              { name: '◈・channel-a', emoji: '💬', kind: 'text', topic: null, overwrites: [] },
+              { name: '◈・channel-b', emoji: '📝', kind: 'text', topic: null, overwrites: [] },
+              { name: '🔊 Voice C', emoji: '🔊', kind: 'voice', topic: null, overwrites: [] },
             ],
             reasoning: 'Category B beserta channel A, B, dan Voice C.',
           },
@@ -301,9 +302,28 @@ describe('AI structure planner and prompt use cases', () => {
 
     assert.equal(withChannels.channels.length, 4);
     assert.equal(withChannels.channels[0]?.kind, 'category');
+    assert.equal(withChannels.channels[0]?.name, '✦ ↳゛ CATEGORY B ˎˊ-');
     assert.equal(withChannels.channels[1]?.parentId, withChannels.channels[0]?.channelId);
+    assert.equal(withChannels.channels[1]?.name, '「💬」┆channel-a');
     assert.equal(withChannels.channels[3]?.kind, 'voice');
+    assert.equal(withChannels.channels[3]?.name, '「🔊」┆Voice C');
     assert.equal(withChannels.channels[3]?.parentId, withChannels.channels[0]?.channelId);
+
+    const manualChannel = await useCase.create({
+      guildId: 'g1',
+      everyoneRoleId: 'everyone-id',
+      descriptionPrompt: null,
+      name: 'welcome',
+      kind: 'text',
+      isCategory: false,
+      parentId: null,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+    assert.equal(manualChannel.channels[0]?.name, '「👋」┆welcome');
 
     const categoryOnly = await useCase.create({
       guildId: 'g1',

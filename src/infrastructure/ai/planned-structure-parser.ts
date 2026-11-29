@@ -1,3 +1,4 @@
+import { sanitizeSingleEmoji } from '../../application/validation/channel-naming.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type {
   PlannedCategory,
@@ -26,10 +27,11 @@ export const CATEGORY_SCHEMA_HINT = `Return a JSON object with exact schema:
 {
   "items": [
     {
-      "name": string (decorated category name),
+      "name": string (plain clean category title WITHOUT brackets/symbols, e.g. "Information"),
       "overwrites": Array<{ "roleId": string, "allow": string[], "deny": string[] }>,
       "channels": Array<{
-        "name": string (decorated channel name),
+        "name": string (plain clean channel name WITHOUT brackets/emoji/symbols, e.g. "welcome" or "Event Stage"),
+        "emoji": string (1 matching Unicode emoji for this channel, e.g. "👋" or "📰" or "🔊"),
         "kind": "text" | "voice" | "announcement" | "forum",
         "topic": string | null,
         "overwrites": Array<{ "roleId": string, "allow": string[], "deny": string[] }>
@@ -43,14 +45,20 @@ export const CHANNEL_SCHEMA_HINT = `Return a JSON object with exact schema:
 {
   "items": [
     {
-      "name": string (decorated channel name),
+      "name": string (plain clean channel name WITHOUT brackets/emoji/symbols, e.g. "announcements" or "Event Stage"),
+      "emoji": string (1 matching Unicode emoji for this channel, e.g. "📢" or "👋" or "🔊"),
       "kind": "text" | "voice" | "announcement" | "forum",
       "parentId": string | null (ONLY set to a matching id from context.categories if the user explicitly asks to place the channel in a category using "category"/"kategori"; otherwise MUST be null),
-      "topic": string | null (short channel topic for text/announcement, or null),
+      "topic": string | null (short Indonesian channel description/topic for text/announcement, or null),
       "overwrites": Array<{ "roleId": string, "allow": string[], "deny": string[] }>,
-      "reasoning": string (1 concise Indonesian sentence explaining channel type, category & permissions)
+      "reasoning": string (1 concise Indonesian sentence explaining emoji choice, channel type, category & permissions)
     }
   ]
+}`;
+
+export const EMOJI_SCHEMA_HINT = `Return a JSON object with exact schema:
+{
+  "emoji": string (1 standard Unicode emoji that best represents the channel name & type)
 }`;
 
 function extractObjectItems(raw: unknown): Array<Record<string, unknown>> {
@@ -133,6 +141,7 @@ export function parsePlannedCategories(raw: unknown): PlannedCategory[] {
             : 'text';
         return {
           name: chName,
+          emoji: typeof ch.emoji === 'string' ? sanitizeSingleEmoji(ch.emoji) : null,
           kind,
           topic: typeof ch.topic === 'string' && ch.topic.trim() ? ch.topic.trim() : null,
           overwrites: normalizeOverwrites(ch.overwrites),
@@ -165,6 +174,7 @@ export function parsePlannedChannels(raw: unknown): PlannedChannel[] {
         : 'text';
     return {
       name,
+      emoji: typeof item.emoji === 'string' ? sanitizeSingleEmoji(item.emoji) : null,
       kind,
       parentId: typeof item.parentId === 'string' && item.parentId.length > 0 ? item.parentId : null,
       topic: typeof item.topic === 'string' && item.topic.trim().length > 0 ? item.topic.trim() : null,
@@ -175,4 +185,10 @@ export function parsePlannedChannels(raw: unknown): PlannedChannel[] {
           : 'Channel dirancang otomatis sesuai deskripsi.',
     };
   });
+}
+
+export function parseSingleEmoji(raw: unknown): string | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  return typeof obj.emoji === 'string' ? sanitizeSingleEmoji(obj.emoji) : null;
 }
