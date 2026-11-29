@@ -60,7 +60,7 @@ function stripDecorations(raw: string): string {
   return raw
     .normalize('NFKD')
     .replace(/「[^」]{1,12}」/g, ' ')
-    .replace(/[✦◈▸↳゛ˎˊ┆│・•–—|\u3099\u309a]/g, ' ')
+    .replace(/[→➔➜➡✦◈▸↳゛ˎˊ┆│・•–—|\u3099\u309a]/g, ' ')
     .replace(/^\p{Extended_Pictographic}[\u{FE0F}\u{200D}\p{Extended_Pictographic}]*/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -94,9 +94,9 @@ export function toCategoryFancyFont(text: string): string {
 
 export function formatFixedCategoryName(rawName: string): string {
   const cleaned = stripDecorations(rawName).toUpperCase() || 'CATEGORY';
-  const maxBodyLength = 100 - '✦ ↳゛  ˎˊ-'.length;
+  const maxBodyLength = 100 - '→ │  ˎˊ-'.length;
   const trimmed = cleaned.slice(0, maxBodyLength).trim();
-  return `✦ ↳゛ ${toCategoryFancyFont(trimmed)} ˎˊ-`;
+  return `→ │ ${toCategoryFancyFont(trimmed)} ˎˊ-`;
 }
 
 function cleanLowerWords(raw: string, fallback: string): string[] {
@@ -118,6 +118,7 @@ export function formatLowerMiddleDotWords(raw: string, fallback: string = 'chann
 function formatPrefixedName(
   rawName: string,
   emoji: string | null | undefined,
+  buildPrefix: (chosenEmoji: string) => string,
   separator: string,
   inferEmoji: (text: string) => string,
   fallbackWord: string,
@@ -125,7 +126,7 @@ function formatPrefixedName(
   const stripped = stripDecorations(rawName);
   const chosenEmoji =
     sanitizeSingleEmoji(emoji) ?? sanitizeSingleEmoji(rawName) ?? inferEmoji(stripped || rawName);
-  const prefix = `${chosenEmoji}│`;
+  const prefix = buildPrefix(chosenEmoji);
   const maxBodyLength = 100 - prefix.length;
   const body = cleanLowerWords(rawName, fallbackWord).join(separator);
 
@@ -140,6 +141,7 @@ export function formatFixedChannelName(
   return formatPrefixedName(
     rawName,
     emoji,
+    (chosenEmoji) => `「${chosenEmoji}」`,
     '・',
     (text) => inferChannelEmoji(text, kind),
     'channel',
@@ -147,5 +149,12 @@ export function formatFixedChannelName(
 }
 
 export function formatFixedRoleName(rawName: string, emoji?: string | null): string {
-  return formatPrefixedName(rawName, emoji, ' ', inferRoleEmoji, 'role');
+  return formatPrefixedName(
+    rawName,
+    emoji,
+    (chosenEmoji) => `${chosenEmoji}│`,
+    ' ',
+    inferRoleEmoji,
+    'role',
+  );
 }

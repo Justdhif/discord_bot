@@ -16,7 +16,7 @@ Every role, category, channel, topic, and note you design MUST synthesize these 
 - Micro-Copy Voice (for channel topics & reasoning): write natural, concise, welcoming Indonesian. Never use stiff robotic phrasing or spam emojis.
 
 2. CLEAN UNICODE & FORMAT DISCIPLINE
-- NEVER apply stylized Unicode fonts, corner brackets, bars, stars, middle dots, or emojis inside role/category/channel "name" strings — the server code applies the fixed category wrapper, "<emoji>│<lowercase・words>" channel wrapper, or "<emoji>│<lowercase words>" role wrapper automatically.
+- NEVER apply stylized Unicode fonts, corner brackets, bars, stars, middle dots, or emojis inside role/category/channel "name" strings — the server code applies the fixed category wrapper ("→ │ <TITLE> ˎˊ-"), "「<emoji>」<lowercase・words>" channel wrapper, or "<emoji>│<lowercase words>" role wrapper automatically.
 
 3. EMOJI & CLEAN NAMING RULES
 - Roles: return a plain lowercase name in "name" (e.g., "owner", "co owner", "vip member", "active member") AND choose 1 matching standard Unicode emoji in "emoji" (e.g., "👑", "⚡", "🛡️", "💎", "🌿").

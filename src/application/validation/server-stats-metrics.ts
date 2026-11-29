@@ -118,17 +118,18 @@ export function buildStatChannelDisplayName(
   counts: GuildCountsSnapshot,
 ): string {
   const opt = getMetricOption(metric);
-  if (metric === 'total_members') return `${opt.emoji}│members: ${counts.totalMembers}`;
-  if (metric === 'humans') return `${opt.emoji}│humans: ${counts.humans}`;
-  if (metric === 'bots') return `${opt.emoji}│bots: ${counts.bots}`;
-  if (metric === 'online') return `${opt.emoji}│online: ${counts.onlineCount}`;
-  if (metric === 'no_role_members') return `${opt.emoji}│no・role: ${counts.noRoleCount}`;
-  if (metric === 'channels') return `${opt.emoji}│channels: ${counts.channelCount}`;
-  if (metric === 'roles') return `${opt.emoji}│roles: ${counts.roleCount}`;
-  if (metric === 'boosts') return `${opt.emoji}│boosts: ${counts.boostCount}`;
+  const prefix = `「${opt.emoji}」`;
+  if (metric === 'total_members') return `${prefix}members: ${counts.totalMembers}`;
+  if (metric === 'humans') return `${prefix}humans: ${counts.humans}`;
+  if (metric === 'bots') return `${prefix}bots: ${counts.bots}`;
+  if (metric === 'online') return `${prefix}online: ${counts.onlineCount}`;
+  if (metric === 'no_role_members') return `${prefix}no・role: ${counts.noRoleCount}`;
+  if (metric === 'channels') return `${prefix}channels: ${counts.channelCount}`;
+  if (metric === 'roles') return `${prefix}roles: ${counts.roleCount}`;
+  if (metric === 'boosts') return `${prefix}boosts: ${counts.boostCount}`;
 
   const roleLabel = formatLowerMiddleDotWords(counts.targetRoleName ?? 'role', 'role').slice(0, 60);
-  return `${opt.emoji}│${roleLabel}: ${counts.roleMembersCount ?? 0}`;
+  return `${prefix}${roleLabel}: ${counts.roleMembersCount ?? 0}`;
 }
 
 export function getStatMetricValue(
