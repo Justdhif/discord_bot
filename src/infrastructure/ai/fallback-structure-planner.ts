@@ -24,7 +24,7 @@ export class FallbackStructurePlanner implements StructurePlanner {
 
   pickChannelEmoji(
     name: string,
-    kind: 'text' | 'voice' | 'announcement' | 'forum',
+    kind: 'text' | 'voice' | 'announcement' | 'forum' | 'role',
   ): Promise<string | null> {
     return this.executeWithFallback((planner) =>
       planner.pickChannelEmoji ? planner.pickChannelEmoji(name, kind) : Promise.resolve(null),

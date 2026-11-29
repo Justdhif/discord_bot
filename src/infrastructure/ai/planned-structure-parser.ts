@@ -13,7 +13,8 @@ export const ROLE_SCHEMA_HINT = `Return a JSON object with exact schema:
 {
   "items": [
     {
-      "name": string (decorated role name),
+      "name": string (plain clean lowercase role name WITHOUT emoji/brackets/symbols, e.g. "owner" or "vip member"),
+      "emoji": string (1 matching Unicode emoji for this role, e.g. "👑" or "💎" or "🛡️"),
       "permissions": string[] (exact Discord permission flags; use ["Administrator"] for full unrestricted owner/co-owner/admin access),
       "colorHex": string | null (6-digit hex like "#F59E0B"),
       "hoist": boolean (true for key hierarchy roles),
@@ -110,6 +111,7 @@ export function parsePlannedRoles(raw: unknown): PlannedRole[] {
     }
     return {
       name,
+      emoji: typeof item.emoji === 'string' ? sanitizeSingleEmoji(item.emoji) : null,
       permissions: Array.isArray(item.permissions) ? item.permissions.map(String) : [],
       colorHex: typeof item.colorHex === 'string' ? item.colorHex : null,
       hoist: Boolean(item.hoist),

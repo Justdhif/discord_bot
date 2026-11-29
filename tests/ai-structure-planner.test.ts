@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ManageChannelsUseCase } from '../src/application/use-cases/manage-channels.use-case.js';
 import { ManageRolesUseCase } from '../src/application/use-cases/manage-roles.use-case.js';
+import {
+  formatFixedChannelName,
+  formatFixedRoleName,
+} from '../src/application/validation/channel-naming.js';
 import { sanitizePlannedOverwrites } from '../src/application/validation/permission-parser.js';
 import { ValidationError } from '../src/domain/errors/domain-error.js';
 import type { SelfRoleRepository } from '../src/domain/repositories/self-role.repository.js';
@@ -229,8 +233,8 @@ describe('AI structure planner and prompt use cases', () => {
     });
 
     assert.equal(outcome.roles.length, 2);
-    assert.equal(outcome.roles[0]?.name, '◈ 𝗢𝘄𝗻𝗲𝗿');
-    assert.equal(outcome.roles[1]?.name, '✦ 𝗖𝗼-𝗢𝘄𝗻𝗲𝗿');
+    assert.equal(outcome.roles[0]?.name, '👑│owner');
+    assert.equal(outcome.roles[1]?.name, '⚡│co owner');
     assert.deepEqual(outcome.roles[0]?.permissions, ['Administrator']);
     assert.deepEqual(outcome.roles[1]?.permissions, ['Administrator']);
   });
@@ -714,10 +718,30 @@ describe('AI structure planner and prompt use cases', () => {
       mentionable: null,
     });
 
-    assert.equal(updated.role.name, 'VIP Member');
+    assert.equal(updated.role.name, '💎│vip member');
     assert.equal(updated.role.colorHex, null);
     assert.equal(calls.editedRoles[0]?.colorHex, null);
     assert.equal(calls.editedRoles[0]?.hoist, true);
     assert.equal(calls.editedRoles[0]?.permissions, undefined);
+
+    const emojiOnly = await useCase.editRole({
+      guildId: 'g1',
+      roleId: 'role-9',
+      descriptionPrompt: null,
+      name: null,
+      emoji: '🔥',
+      permissionsRaw: null,
+      colorRaw: null,
+      hoist: null,
+      mentionable: null,
+    });
+    assert.equal(emojiOnly.role.name, '🔥│test');
+  });
+
+  it('formats roles as emoji│lowercase words without middle dot while channels keep middle dot', () => {
+    assert.equal(formatFixedRoleName('Take Role', '🛡️'), '🛡️│take role');
+    assert.equal(formatFixedRoleName('🔥 Co-Owner'), '🔥│co owner');
+    assert.equal(formatFixedRoleName('◈ 𝗩𝗜𝗣 𝗠𝗲𝗺𝗯𝗲𝗿'), '💎│vip member');
+    assert.equal(formatFixedChannelName('Take Role', '🛡️', 'text'), '🛡️│take・role');
   });
 });

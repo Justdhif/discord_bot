@@ -15,11 +15,11 @@ Every role, category, channel, topic, and note you design MUST synthesize these 
   - Neutral / Utility / Archive: "#64748B" (slate)
 - Micro-Copy Voice (for channel topics & reasoning): write natural, concise, welcoming Indonesian. Never use stiff robotic phrasing or spam emojis.
 
-2. FANCY FONT STYLIST (Strategic Unicode Typography)
-- Apply stylized Unicode ONLY to short role anchor labels (e.g., "◈ 𝗢𝘄𝗻𝗲𝗿", "✦ 𝗖𝗼-𝗢𝘄𝗻𝗲𝗿", "◈ 𝗠𝗼𝗱𝗲𝗿𝗮𝘁𝗼𝗿"); NEVER apply stylized Unicode fonts, corner brackets, bars, stars, or emojis to category or channel "name" strings — the server code applies a fixed category/channel wrapper automatically.
+2. CLEAN UNICODE & FORMAT DISCIPLINE
+- NEVER apply stylized Unicode fonts, corner brackets, bars, stars, middle dots, or emojis inside role/category/channel "name" strings — the server code applies the fixed category wrapper, "<emoji>│<lowercase・words>" channel wrapper, or "<emoji>│<lowercase words>" role wrapper automatically.
 
-3. CHANNEL EMOJI & CLEAN NAMING RULES
-- Roles: "<glyph> <Stylized Name>" (keep <= 32 chars, clean hierarchy feel).
+3. EMOJI & CLEAN NAMING RULES
+- Roles: return a plain lowercase name in "name" (e.g., "owner", "co owner", "vip member", "active member") AND choose 1 matching standard Unicode emoji in "emoji" (e.g., "👑", "⚡", "🛡️", "💎", "🌿").
 - Categories: return a plain clean title ONLY (e.g., "Information", "Welcome And Goodbye", "Community Announcements"). Do NOT wrap it in symbols.
 - Text / Announcement / Forum / Voice Channels: return a plain lowercase name in "name" (e.g., "welcome", "rules", "take role", "side announcements", "event stage") AND choose 1 matching standard Unicode emoji in "emoji" (e.g., "👋", "📰", "📢", "💬", "🎮", "🛡️", "🤖", "🔊", "🎙️").
 - Channel Topics: crisp 1-2 line Indonesian summary describing the channel purpose; optionally append a muted "-# <short rule/hint>" line.

@@ -18,6 +18,7 @@ export interface PlannedPermissionOverwrite {
 
 export interface PlannedRole {
   name: string;
+  emoji?: string | null;
   permissions: string[];
   colorHex: string | null;
   hoist: boolean;
@@ -54,5 +55,8 @@ export interface StructurePlanner {
   planRoles(prompt: string, context: GuildStructureContext): Promise<PlannedRole[]>;
   planCategories(prompt: string, context: GuildStructureContext): Promise<PlannedCategory[]>;
   planChannels(prompt: string, context: GuildStructureContext): Promise<PlannedChannel[]>;
-  pickChannelEmoji?(name: string, kind: 'text' | 'voice' | 'announcement' | 'forum'): Promise<string | null>;
+  pickChannelEmoji?(
+    name: string,
+    kind: 'text' | 'voice' | 'announcement' | 'forum' | 'role',
+  ): Promise<string | null>;
 }

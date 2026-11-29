@@ -30,6 +30,9 @@ const createRoleBuilder = new SlashCommandBuilder()
     opt.setName('name').setDescription('Nama role (wajib jika tanpa deskripsi, atau override AI)').setMaxLength(100),
   )
   .addStringOption((opt) =>
+    opt.setName('emoji').setDescription('Emoji awalan role (opsional, otomatis dipilih jika kosong)').setMaxLength(16),
+  )
+  .addStringOption((opt) =>
     opt
       .setName('permissions')
       .setDescription('Permission dipisah koma (mis. ViewChannel,ManageMessages) atau preset admin/mod/member/none'),
@@ -113,6 +116,7 @@ export const createRoleCommand: BotCommand = {
       guildId: interaction.guildId,
       descriptionPrompt: interaction.options.getString('deskripsi'),
       name: interaction.options.getString('name'),
+      emoji: interaction.options.getString('emoji'),
       permissionsRaw: interaction.options.getString('permissions'),
       colorRaw: interaction.options.getString('color'),
       hoist: interaction.options.getBoolean('hoist'),
@@ -249,6 +253,9 @@ const editRoleBuilder = new SlashCommandBuilder()
     opt.setName('name').setDescription('Nama role baru (opsional)').setMaxLength(100),
   )
   .addStringOption((opt) =>
+    opt.setName('emoji').setDescription('Ganti emoji awalan role (opsional)').setMaxLength(16),
+  )
+  .addStringOption((opt) =>
     opt
       .setName('permissions')
       .setDescription('Permission baru dipisah koma (atau preset admin/mod/member/none)'),
@@ -275,6 +282,7 @@ export const editRoleCommand: BotCommand = {
       roleId: interaction.options.getRole('role', true).id,
       descriptionPrompt: interaction.options.getString('deskripsi'),
       name: interaction.options.getString('name'),
+      emoji: interaction.options.getString('emoji'),
       permissionsRaw: interaction.options.getString('permissions'),
       colorRaw: interaction.options.getString('color'),
       hoist: interaction.options.getBoolean('hoist'),

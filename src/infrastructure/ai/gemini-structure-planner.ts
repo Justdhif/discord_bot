@@ -60,11 +60,12 @@ export class GeminiStructurePlanner implements StructurePlanner {
 
   async pickChannelEmoji(
     name: string,
-    kind: 'text' | 'voice' | 'announcement' | 'forum',
+    kind: 'text' | 'voice' | 'announcement' | 'forum' | 'role',
   ): Promise<string | null> {
+    const target = kind === 'role' ? `Discord role named "${name}"` : `Discord ${kind} channel named "${name}"`;
     const raw = await this.completeJson(
       EMOJI_SCHEMA_HINT,
-      `Pick 1 matching Unicode emoji for Discord ${kind} channel named "${name}".`,
+      `Pick 1 matching Unicode emoji for ${target}.`,
       { guildName: 'Discord', everyoneRoleId: '0', roles: [], categories: [] },
     );
     return parseSingleEmoji(raw);

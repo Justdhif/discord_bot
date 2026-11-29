@@ -11,6 +11,11 @@ import type {
 } from '../../domain/services/discord-gateway.js';
 import type { StructurePlanner } from '../../domain/services/structure-planner.js';
 import {
+  formatFixedRoleName,
+  inferRoleEmoji,
+  sanitizeSingleEmoji,
+} from '../validation/channel-naming.js';
+import {
   parseOptionalHexColor,
   parseRoleIdsInput,
   requireNonEmptyText,
@@ -21,6 +26,7 @@ export interface CreateRoleCommandInput {
   guildId: string;
   descriptionPrompt?: string | null;
   name: string | null;
+  emoji?: string | null;
   permissionsRaw: string | null;
   colorRaw: string | null;
   hoist: boolean | null;
@@ -45,6 +51,7 @@ export interface EditRoleCommandInput {
   roleId: string;
   descriptionPrompt: string | null;
   name: string | null;
+  emoji?: string | null;
   permissionsRaw: string | null;
   colorRaw: string | null;
   hoist: boolean | null;
@@ -75,11 +82,18 @@ export class ManageRolesUseCase {
       const reasonings: string[] = [];
 
       for (const planned of plannedItems) {
-        const finalName = requireNonEmptyText(
+        const rawName = requireNonEmptyText(
           plannedItems.length === 1 && input.name ? input.name : planned.name,
           'Nama role',
           100,
         );
+        const explicitEmoji = sanitizeSingleEmoji(input.emoji);
+        if (input.emoji?.trim() && !explicitEmoji) {
+          throw new ValidationError('Opsi `emoji` harus berupa emoji Unicode standar.');
+        }
+        const chosenEmoji =
+          explicitEmoji ?? sanitizeSingleEmoji(rawName) ?? planned.emoji ?? inferRoleEmoji(rawName);
+        const finalName = formatFixedRoleName(rawName, chosenEmoji);
         const permissionsRaw = input.permissionsRaw ?? planned.permissions.join(',');
         const permissions = parsePermissionList(permissionsRaw);
         const colorHex = parseOptionalHexColor(input.colorRaw ?? planned.colorHex);
@@ -106,7 +120,14 @@ export class ManageRolesUseCase {
       );
     }
 
-    const name = requireNonEmptyText(input.name, 'Nama role', 100);
+    const rawName = requireNonEmptyText(input.name, 'Nama role', 100);
+    const explicitEmoji = sanitizeSingleEmoji(input.emoji);
+    if (input.emoji?.trim() && !explicitEmoji) {
+      throw new ValidationError('Opsi `emoji` harus berupa emoji Unicode standar.');
+    }
+    const chosenEmoji =
+      explicitEmoji ?? sanitizeSingleEmoji(rawName) ?? (await this.resolveRoleEmoji(rawName));
+    const name = formatFixedRoleName(rawName, chosenEmoji);
     const permissions = parsePermissionList(input.permissionsRaw);
     const colorHex = parseOptionalHexColor(input.colorRaw);
 
@@ -131,16 +152,17 @@ export class ManageRolesUseCase {
     const hasChange =
       prompt.length > 0 ||
       Boolean(input.name?.trim()) ||
+      Boolean(input.emoji?.trim()) ||
       input.permissionsRaw !== null ||
       input.colorRaw !== null ||
       input.hoist !== null ||
       input.mentionable !== null;
 
     if (!hasChange) {
-      throw new ValidationError('Isi minimal satu perubahan (`name`, `permissions`, `color`, `hoist`, `mentionable`, atau `deskripsi`).');
+      throw new ValidationError('Isi minimal satu perubahan (`name`, `emoji`, `permissions`, `color`, `hoist`, `mentionable`, atau `deskripsi`).');
     }
 
-    await this.gateway.ensureManageableRole(input.guildId, input.roleId);
+    const existing = await this.gateway.ensureManageableRole(input.guildId, input.roleId);
 
     let nextName: string | undefined;
     let nextPermissions: string[] | undefined;
@@ -149,12 +171,20 @@ export class ManageRolesUseCase {
     let nextMentionable: boolean | undefined;
     let reasoning: string | null = null;
 
+    const explicitEmoji = input.emoji?.trim() ? sanitizeSingleEmoji(input.emoji) : null;
+    if (input.emoji?.trim() && !explicitEmoji) {
+      throw new ValidationError('Opsi `emoji` harus berupa emoji Unicode standar.');
+    }
+
     if (prompt.length > 0) {
       const safePrompt = requireNonEmptyText(prompt, 'Deskripsi edit role', 2000);
       const context = await this.gateway.getGuildStructureContext(input.guildId);
       const planned = (await this.planner.planRoles(safePrompt, context))[0];
       if (planned) {
-        nextName = requireNonEmptyText(input.name?.trim() || planned.name, 'Nama role', 100);
+        const baseName = requireNonEmptyText(input.name?.trim() || planned.name, 'Nama role', 100);
+        const chosenEmoji =
+          explicitEmoji ?? sanitizeSingleEmoji(baseName) ?? planned.emoji ?? inferRoleEmoji(baseName);
+        nextName = formatFixedRoleName(baseName, chosenEmoji);
         nextPermissions = parsePermissionList(input.permissionsRaw ?? planned.permissions.join(','));
         nextColorHex = parseOptionalHexColor(input.colorRaw ?? planned.colorHex);
         nextHoist = input.hoist ?? planned.hoist;
@@ -162,8 +192,13 @@ export class ManageRolesUseCase {
         reasoning = planned.reasoning;
       }
     } else {
-      if (input.name?.trim()) {
-        nextName = requireNonEmptyText(input.name, 'Nama role', 100);
+      if (input.name?.trim() || explicitEmoji) {
+        const baseName = input.name?.trim()
+          ? requireNonEmptyText(input.name, 'Nama role', 100)
+          : existing.name;
+        const chosenEmoji =
+          explicitEmoji ?? sanitizeSingleEmoji(baseName) ?? (await this.resolveRoleEmoji(baseName));
+        nextName = formatFixedRoleName(baseName, chosenEmoji);
       }
       if (input.permissionsRaw !== null) {
         nextPermissions = parsePermissionList(input.permissionsRaw);
@@ -282,5 +317,17 @@ export class ManageRolesUseCase {
     }
 
     return results;
+  }
+
+  private async resolveRoleEmoji(name: string): Promise<string> {
+    try {
+      if (this.planner.pickChannelEmoji) {
+        const picked = await this.planner.pickChannelEmoji(name, 'role');
+        if (picked) return picked;
+      }
+    } catch {
+      // Fallback to deterministic keyword emoji when AI key is absent or unavailable.
+    }
+    return inferRoleEmoji(name);
   }
 }

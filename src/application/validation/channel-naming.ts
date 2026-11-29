@@ -25,6 +25,37 @@ const KEYWORD_EMOJI_RULES: Array<[RegExp, string]> = [
   [/\b(forum|diskusi|discuss|thread|tanya)\b/i, '🧵'],
 ];
 
+const ROLE_EMOJI_RULES: Array<[RegExp, string]> = [
+  [/\b(co[\s_-]*owner|admin|administrator|head|lead)\b/i, '⚡'],
+  [/\b(owner|founder|king|queen|ceo|boss)\b/i, '👑'],
+  [/\b(mod|moderator|staff|security|guard|police)\b/i, '🛡️'],
+  [/\b(vip|booster|boost|premium|donor|donatur|supporter)\b/i, '💎'],
+  [/\b(verified|verif|member|warga|citizen|rookie|newbie)\b/i, '🌿'],
+  [/\b(girl|cewek|female|lady|girlboss)\b/i, '🌸'],
+  [/\b(boy|cowok|male|bro)\b/i, '🌊'],
+  [/\b(partner|collab|affiliate|sponsor)\b/i, '🤝'],
+  [/\b(game|gaming|gamer|player|mabar|turnamen|tournament)\b/i, '🎮'],
+  [/\b(streamer|creator|content|youtuber|tiktok)\b/i, '🎥'],
+  [/\b(music|musik|dj|voice|vc)\b/i, '🎵'],
+  [/\b(art|artist|design|designer|editor|creative)\b/i, '🎨'],
+  [/\b(dev|developer|coder|programmer|engineer|tech)\b/i, '💻'],
+  [/\b(bot|system|auto)\b/i, '🤖'],
+];
+
+function findKeywordEmoji(
+  text: string,
+  rules: Array<[RegExp, string]>,
+  fallback: string,
+): string {
+  const normalized = stripDecorations(text) || text;
+  for (const [pattern, emoji] of rules) {
+    if (pattern.test(normalized)) {
+      return emoji;
+    }
+  }
+  return fallback;
+}
+
 function stripDecorations(raw: string): string {
   return raw
     .normalize('NFKD')
@@ -42,12 +73,11 @@ export function sanitizeSingleEmoji(raw: string | null | undefined): string | nu
 }
 
 export function inferChannelEmoji(name: string, kind: ChannelKind): string {
-  for (const [pattern, emoji] of KEYWORD_EMOJI_RULES) {
-    if (pattern.test(name)) {
-      return emoji;
-    }
-  }
-  return DEFAULT_EMOJI_BY_KIND[kind] ?? '💬';
+  return findKeywordEmoji(name, KEYWORD_EMOJI_RULES, DEFAULT_EMOJI_BY_KIND[kind] ?? '💬');
+}
+
+export function inferRoleEmoji(name: string): string {
+  return findKeywordEmoji(name, ROLE_EMOJI_RULES, '✨');
 }
 
 export function toCategoryFancyFont(text: string): string {
@@ -69,7 +99,7 @@ export function formatFixedCategoryName(rawName: string): string {
   return `✦ ↳゛ ${toCategoryFancyFont(trimmed)} ˎˊ-`;
 }
 
-export function formatLowerMiddleDotWords(raw: string, fallback: string = 'channel'): string {
+function cleanLowerWords(raw: string, fallback: string): string[] {
   const words = stripDecorations(raw)
     .toLowerCase()
     .replace(/[^a-z0-9\s_-]+/g, ' ')
@@ -78,7 +108,28 @@ export function formatLowerMiddleDotWords(raw: string, fallback: string = 'chann
     .split(' ')
     .filter(Boolean);
 
-  return (words.length > 0 ? words : [fallback]).join('・');
+  return words.length > 0 ? words : [fallback];
+}
+
+export function formatLowerMiddleDotWords(raw: string, fallback: string = 'channel'): string {
+  return cleanLowerWords(raw, fallback).join('・');
+}
+
+function formatPrefixedName(
+  rawName: string,
+  emoji: string | null | undefined,
+  separator: string,
+  inferEmoji: (text: string) => string,
+  fallbackWord: string,
+): string {
+  const stripped = stripDecorations(rawName);
+  const chosenEmoji =
+    sanitizeSingleEmoji(emoji) ?? sanitizeSingleEmoji(rawName) ?? inferEmoji(stripped || rawName);
+  const prefix = `${chosenEmoji}│`;
+  const maxBodyLength = 100 - prefix.length;
+  const body = cleanLowerWords(rawName, fallbackWord).join(separator);
+
+  return `${prefix}${body.slice(0, maxBodyLength)}`;
 }
 
 export function formatFixedChannelName(
@@ -86,11 +137,15 @@ export function formatFixedChannelName(
   emoji: string | null | undefined,
   kind: ChannelKind,
 ): string {
-  const stripped = stripDecorations(rawName);
-  const chosenEmoji = sanitizeSingleEmoji(emoji) ?? inferChannelEmoji(stripped || rawName, kind);
-  const prefix = `${chosenEmoji}│`;
-  const maxBodyLength = 100 - prefix.length;
-  const body = formatLowerMiddleDotWords(rawName, 'channel');
+  return formatPrefixedName(
+    rawName,
+    emoji,
+    '・',
+    (text) => inferChannelEmoji(text, kind),
+    'channel',
+  );
+}
 
-  return `${prefix}${body.slice(0, maxBodyLength)}`;
+export function formatFixedRoleName(rawName: string, emoji?: string | null): string {
+  return formatPrefixedName(rawName, emoji, ' ', inferRoleEmoji, 'role');
 }
