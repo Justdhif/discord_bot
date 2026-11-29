@@ -94,9 +94,9 @@ export function toCategoryFancyFont(text: string): string {
 
 export function formatFixedCategoryName(rawName: string): string {
   const cleaned = stripDecorations(rawName).toUpperCase() || 'CATEGORY';
-  const maxBodyLength = 100 - '→ │  ˎˊ-'.length;
+  const maxBodyLength = 100 - '→ │ ↳゛  ˎˊ-'.length;
   const trimmed = cleaned.slice(0, maxBodyLength).trim();
-  return `→ │ ${toCategoryFancyFont(trimmed)} ˎˊ-`;
+  return `→ │ ↳゛ ${toCategoryFancyFont(trimmed)} ˎˊ-`;
 }
 
 function cleanLowerWords(raw: string, fallback: string): string[] {
@@ -141,7 +141,7 @@ export function formatFixedChannelName(
   return formatPrefixedName(
     rawName,
     emoji,
-    (chosenEmoji) => `「${chosenEmoji}」`,
+    (chosenEmoji) => `「${chosenEmoji}」│`,
     '・',
     (text) => inferChannelEmoji(text, kind),
     'channel',

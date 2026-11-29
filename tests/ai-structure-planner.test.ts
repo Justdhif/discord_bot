@@ -43,7 +43,7 @@ function createStubGateway(calls: {
       const isCat = channelId.startsWith('cat-');
       return {
         channelId,
-        name: isCat ? '→ │ 𝐎𝐋𝐃 𝐂𝐀𝐓 ˎˊ-' : '「💬」general・chat',
+        name: isCat ? '→ │ ↳゛ 𝐎𝐋𝐃 𝐂𝐀𝐓 ˎˊ-' : '「💬」│general・chat',
         kind: isCat ? 'category' : 'text',
         parentId: isCat ? null : 'cat-1',
         topic: isCat ? null : 'Old topic',
@@ -59,7 +59,7 @@ function createStubGateway(calls: {
       calls.editedChannels?.push(input);
       return {
         channelId: input.channelId,
-        name: input.name ?? '「💬」general・chat',
+        name: input.name ?? '「💬」│general・chat',
         kind: input.channelId.startsWith('cat-') ? 'category' : 'text',
         parentId:
           input.parentId === undefined ? 'cat-1' : input.parentId,
@@ -138,7 +138,7 @@ function createStubGateway(calls: {
     async createCustomStatsChannels(input, counts) {
       return {
         categoryId: 'c1',
-        categoryName: '→ │ 𝐒𝐄𝐑𝐕𝐄𝐑 𝐒𝐓𝐀𝐓𝐒 ˎˊ-',
+        categoryName: '→ │ ↳゛ 𝐒𝐄𝐑𝐕𝐄𝐑 𝐒𝐓𝐀𝐓𝐒 ˎˊ-',
         channels: input.metrics.map((metric, idx) => ({
           metric,
           channelId: `stat-${idx}`,
@@ -301,7 +301,7 @@ describe('AI structure planner and prompt use cases', () => {
     });
 
     assert.equal(outcome.channels[0]?.parentId, 'cat-1');
-    assert.equal(outcome.channels[0]?.name, '「🛡️」staff・lounge');
+    assert.equal(outcome.channels[0]?.name, '「🛡️」│staff・lounge');
     assert.equal(calls.channels[0]?.overwrites.length, 2);
 
     const noCategoryOutcome = await useCase.create({
@@ -368,11 +368,11 @@ describe('AI structure planner and prompt use cases', () => {
 
     assert.equal(withChannels.channels.length, 4);
     assert.equal(withChannels.channels[0]?.kind, 'category');
-    assert.equal(withChannels.channels[0]?.name, '→ │ 𝐂𝐀𝐓𝐄𝐆𝐎𝐑𝐘 𝐁 ˎˊ-');
+    assert.equal(withChannels.channels[0]?.name, '→ │ ↳゛ 𝐂𝐀𝐓𝐄𝐆𝐎𝐑𝐘 𝐁 ˎˊ-');
     assert.equal(withChannels.channels[1]?.parentId, withChannels.channels[0]?.channelId);
-    assert.equal(withChannels.channels[1]?.name, '「💬」channel・a');
+    assert.equal(withChannels.channels[1]?.name, '「💬」│channel・a');
     assert.equal(withChannels.channels[3]?.kind, 'voice');
-    assert.equal(withChannels.channels[3]?.name, '「🔊」voice・c');
+    assert.equal(withChannels.channels[3]?.name, '「🔊」│voice・c');
     assert.equal(withChannels.channels[3]?.parentId, withChannels.channels[0]?.channelId);
     assert.deepEqual(calls.channels[1]?.overwrites, calls.channels[0]?.overwrites);
     assert.deepEqual(calls.channels[2]?.overwrites, calls.channels[0]?.overwrites);
@@ -392,7 +392,7 @@ describe('AI structure planner and prompt use cases', () => {
       allowRaw: null,
       denyRaw: null,
     });
-    assert.equal(manualChannel.channels[0]?.name, '「🛡️」take・role');
+    assert.equal(manualChannel.channels[0]?.name, '「🛡️」│take・role');
 
     const categoryOnly = await useCase.create({
       guildId: 'g1',
@@ -656,7 +656,7 @@ describe('AI structure planner and prompt use cases', () => {
       allowRaw: null,
       denyRaw: null,
     });
-    assert.equal(catUpdated.channel.name, '→ │ 𝐂𝐎𝐌𝐌𝐔𝐍𝐈𝐓𝐘 𝐀𝐑𝐄𝐀 ˎˊ-');
+    assert.equal(catUpdated.channel.name, '→ │ ↳゛ 𝐂𝐎𝐌𝐌𝐔𝐍𝐈𝐓𝐘 𝐀𝐑𝐄𝐀 ˎˊ-');
 
     const chEmojiOnly = await useCase.edit({
       guildId: 'g1',
@@ -674,7 +674,7 @@ describe('AI structure planner and prompt use cases', () => {
       allowRaw: null,
       denyRaw: null,
     });
-    assert.equal(chEmojiOnly.channel.name, '「🔊」general・chat');
+    assert.equal(chEmojiOnly.channel.name, '「🔊」│general・chat');
     assert.equal(chEmojiOnly.channel.parentId, null);
 
     await assert.rejects(
@@ -761,7 +761,7 @@ describe('AI structure planner and prompt use cases', () => {
     assert.equal(formatFixedRoleName('Take Role', '🛡️'), '🛡️│take role');
     assert.equal(formatFixedRoleName('🔥 Co-Owner'), '🔥│co owner');
     assert.equal(formatFixedRoleName('◈ 𝗩𝗜𝗣 𝗠𝗲𝗺𝗯𝗲𝗿'), '💎│vip member');
-    assert.equal(formatFixedChannelName('Take Role', '🛡️', 'text'), '「🛡️」take・role');
+    assert.equal(formatFixedChannelName('Take Role', '🛡️', 'text'), '「🛡️」│take・role');
   });
 
   it('syncs channel permissions with parent category without calling AI and keeps untouched name on AI edits', async () => {

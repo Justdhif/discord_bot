@@ -118,7 +118,7 @@ export function buildStatChannelDisplayName(
   counts: GuildCountsSnapshot,
 ): string {
   const opt = getMetricOption(metric);
-  const prefix = `「${opt.emoji}」`;
+  const prefix = `「${opt.emoji}」│`;
   if (metric === 'total_members') return `${prefix}members: ${counts.totalMembers}`;
   if (metric === 'humans') return `${prefix}humans: ${counts.humans}`;
   if (metric === 'bots') return `${prefix}bots: ${counts.bots}`;
