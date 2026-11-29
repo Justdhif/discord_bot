@@ -50,11 +50,23 @@ export function inferChannelEmoji(name: string, kind: ChannelKind): string {
   return DEFAULT_EMOJI_BY_KIND[kind] ?? '💬';
 }
 
+export function toCategoryFancyFont(text: string): string {
+  return [...text]
+    .map((ch) => {
+      const code = ch.charCodeAt(0);
+      if (code >= 65 && code <= 90) return String.fromCodePoint(0x1d400 + (code - 65));
+      if (code >= 97 && code <= 122) return String.fromCodePoint(0x1d41a + (code - 97));
+      if (code >= 48 && code <= 57) return String.fromCodePoint(0x1d7ce + (code - 48));
+      return ch;
+    })
+    .join('');
+}
+
 export function formatFixedCategoryName(rawName: string): string {
   const cleaned = stripDecorations(rawName).toUpperCase() || 'CATEGORY';
   const maxBodyLength = 100 - '✦ ↳゛  ˎˊ-'.length;
-  const body = cleaned.slice(0, maxBodyLength).trim();
-  return `✦ ↳゛ ${body} ˎˊ-`;
+  const trimmed = cleaned.slice(0, maxBodyLength).trim();
+  return `✦ ↳゛ ${toCategoryFancyFont(trimmed)} ˎˊ-`;
 }
 
 export function formatFixedChannelName(

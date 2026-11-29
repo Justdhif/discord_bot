@@ -302,7 +302,7 @@ describe('AI structure planner and prompt use cases', () => {
 
     assert.equal(withChannels.channels.length, 4);
     assert.equal(withChannels.channels[0]?.kind, 'category');
-    assert.equal(withChannels.channels[0]?.name, '✦ ↳゛ CATEGORY B ˎˊ-');
+    assert.equal(withChannels.channels[0]?.name, '✦ ↳゛ 𝐂𝐀𝐓𝐄𝐆𝐎𝐑𝐘 𝐁 ˎˊ-');
     assert.equal(withChannels.channels[1]?.parentId, withChannels.channels[0]?.channelId);
     assert.equal(withChannels.channels[1]?.name, '「💬」┆channel-a');
     assert.equal(withChannels.channels[3]?.kind, 'voice');
