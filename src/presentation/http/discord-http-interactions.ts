@@ -1,12 +1,10 @@
 import {
   type APIApplicationCommandInteractionDataOption,
-  type APIApplicationCommandInteractionDataSubcommandOption,
   type APIChatInputApplicationCommandInteraction,
   type APIGuild,
   type APIInteraction,
   type APIMessageComponentInteraction,
   type APIUser,
-  ApplicationCommandOptionType,
   ComponentType,
   type EmbedBuilder,
   InteractionType,
@@ -16,10 +14,6 @@ import {
   Routes,
 } from 'discord.js';
 import type { ChannelPreset } from '../../application/validation/permission-parser.js';
-import type {
-  BotActivityKind,
-  BotPresenceStatus,
-} from '../../domain/entities/bot-profile.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import {
   PermissionError,
@@ -28,10 +22,6 @@ import {
 import type { ChannelKind } from '../../domain/services/discord-gateway.js';
 import type { AppUseCases } from '../commands/command-types.js';
 import {
-  formatBotAvatarEmbed,
-  formatBotBannerEmbed,
-  formatBotNameEmbed,
-  formatBotPresenceEmbed,
   formatCreatedChannelsEmbed,
   formatCreatedRolesEmbed,
   formatKickEmbed,
@@ -49,22 +39,13 @@ import {
   formatVerifyPanelMessage,
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
-import {
-  formatInvitesEmbed,
-  formatLeaderboardEmbed,
-  formatRankEmbed,
-} from '../formatters/progression.formatter.js';
-import {
-  downloadImageAttachment,
-  downloadImageInput,
-  type RemoteImageAttachment,
-} from '../helpers/image-upload.js';
 
-const PUBLIC_COMMANDS = new Set(['level', 'leaderboard', 'invites', 'server-stats']);
+const PUBLIC_COMMANDS = new Set(['server-stats']);
 
 const COMMAND_REQUIRED_PERMISSIONS: Partial<Record<string, bigint>> = {
-  setup: PermissionFlagsBits.ManageGuild,
-  'edit-bot': PermissionFlagsBits.Administrator,
+  'setup-verify': PermissionFlagsBits.ManageGuild,
+  'setup-stats': PermissionFlagsBits.ManageGuild,
+  'setup-status': PermissionFlagsBits.ManageGuild,
   'create-category': PermissionFlagsBits.ManageChannels,
   'create-channel': PermissionFlagsBits.ManageChannels,
   'create-role': PermissionFlagsBits.ManageRoles,
@@ -95,28 +76,11 @@ class OptionReader {
 
   constructor(
     options: APIApplicationCommandInteractionDataOption[] | undefined,
-    private readonly resolvedAttachments: Record<
-      string,
-      { url: string; content_type?: string; size: number }
-    > = {},
     private readonly resolvedUsers: Record<string, APIUser> = {},
   ) {
     for (const opt of options ?? []) {
       this.byName.set(opt.name, opt);
     }
-  }
-
-  getSubcommand(): { name: string; options: OptionReader } {
-    for (const opt of this.byName.values()) {
-      if (opt.type === ApplicationCommandOptionType.Subcommand) {
-        const sub = opt as APIApplicationCommandInteractionDataSubcommandOption;
-        return {
-          name: sub.name,
-          options: new OptionReader(sub.options, this.resolvedAttachments, this.resolvedUsers),
-        };
-      }
-    }
-    throw new ValidationError('Subcommand tidak ditemukan.');
   }
 
   private getRawValue(name: string): unknown {
@@ -155,32 +119,11 @@ class OptionReader {
     return val;
   }
 
-  getAttachment(name: string): RemoteImageAttachment | null {
-    const attachmentId = this.getSnowflake(name);
-    if (!attachmentId) return null;
-    const raw = this.resolvedAttachments[attachmentId];
-    if (!raw) return null;
-    return {
-      url: raw.url,
-      contentType: raw.content_type ?? null,
-      size: raw.size,
-    };
-  }
-
   getResolvedUser(name: string): APIUser | null {
     const userId = this.getSnowflake(name);
     if (!userId) return null;
     return this.resolvedUsers[userId] ?? null;
   }
-}
-
-function buildUserAvatarUrl(user: APIUser): string {
-  if (user.avatar) {
-    const ext = user.avatar.startsWith('a_') ? 'gif' : 'png';
-    return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=256`;
-  }
-  const index = Number((BigInt(user.id) >> 22n) % 6n);
-  return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
 }
 
 function formatUserTag(user: APIUser): string {
@@ -248,136 +191,55 @@ async function handleChatCommand(
   const actor = member.user;
   const options = new OptionReader(
     interaction.data.options,
-    interaction.data.resolved?.attachments,
     interaction.data.resolved?.users,
   );
   const { useCases, rest } = runtime;
 
-  if (commandName === 'setup') {
-    const sub = options.getSubcommand();
-    if (sub.name === 'welcome' || sub.name === 'left') {
-      const channelId = sub.options.getSnowflake('channel');
-      const bannerAttachment = sub.options.getAttachment('banner');
-      const bannerUrl = sub.options.getString('banner_url');
-      const clearBanner = sub.options.getBoolean('reset_banner') ?? false;
-      const bannerData = await downloadImageAttachment(bannerAttachment, {
-        label: 'banner',
-        allowGif: false,
-      });
+  if (commandName === 'setup-verify') {
+    const channelId = options.getRequiredSnowflake('channel');
+    const roleId = options.getRequiredSnowflake('role');
+    const title = options.getString('title');
+    const description = options.getString('description');
 
-      const input = { guildId, channelId, bannerUrl, bannerData, clearBanner };
-      const updated =
-        sub.name === 'welcome'
-          ? await useCases.configureGuild.setWelcomeConfig(input)
-          : await useCases.configureGuild.setLeftConfig(input);
+    const [guildName, { roleName }] = await Promise.all([
+      fetchGuildName(rest, guildId),
+      useCases.configureGuild.setVerifyConfig(guildId, channelId, roleId),
+    ]);
 
-      const hasBanner =
-        sub.name === 'welcome'
-          ? Boolean(updated.welcomeBannerUrl || updated.welcomeBannerData)
-          : Boolean(updated.leftBannerUrl || updated.leftBannerData);
-      const label = sub.name === 'welcome' ? 'Welcome' : 'Left';
-      const summary = channelId
-        ? `Channel ${label.toLowerCase()} diatur ke <#${channelId}> (Banner: **${hasBanner ? 'Custom' : 'Default'}**).`
-        : `Notifikasi ${label.toLowerCase()} telah dimatikan.`;
+    await sendChannelPayload(
+      rest,
+      channelId,
+      formatVerifyPanelMessage(guildName, roleId, title, description),
+    );
+    return {
+      embeds: [
+        formatSuccessEmbed(
+          'Verification Ready',
+          `Panel verifikasi dikirim ke <#${channelId}> untuk role **${roleName}**.`,
+        ).toJSON(),
+      ],
+    };
+  }
 
-      return { embeds: [formatSuccessEmbed(`${label} Updated`, summary).toJSON()] };
-    }
+  if (commandName === 'setup-stats') {
+    const { channels, counts } = await useCases.configureGuild.setupServerStats(guildId);
+    return {
+      embeds: [
+        formatSuccessEmbed(
+          'Server Stats Created',
+          `Counter aktif: <#${channels.totalChannelId}>, <#${channels.humansChannelId}>, <#${channels.botsChannelId}> (\`${counts.totalMembers}\` members).`,
+          'Counter otomatis diperbarui saat member bergabung atau keluar.',
+        ).toJSON(),
+      ],
+    };
+  }
 
-    if (sub.name === 'levelup') {
-      const channelId = sub.options.getSnowflake('channel');
-      await useCases.configureGuild.setLevelUpChannel(guildId, channelId);
-      const summary = channelId
-        ? `Notifikasi level up akan dikirim ke <#${channelId}>.`
-        : 'Notifikasi level up diatur ke channel tempat member mengirim pesan.';
-      return { embeds: [formatSuccessEmbed('Level-Up Channel Updated', summary).toJSON()] };
-    }
-
-    if (sub.name === 'verify') {
-      const channelId = sub.options.getRequiredSnowflake('channel');
-      const roleId = sub.options.getRequiredSnowflake('role');
-      const title = sub.options.getString('title');
-      const description = sub.options.getString('description');
-
-      const [guildName, { roleName }] = await Promise.all([
-        fetchGuildName(rest, guildId),
-        useCases.configureGuild.setVerifyConfig(guildId, channelId, roleId),
-      ]);
-
-      await sendChannelPayload(rest, channelId, formatVerifyPanelMessage(guildName, roleId, title, description));
-      return {
-        embeds: [
-          formatSuccessEmbed(
-            'Verification Ready',
-            `Panel verifikasi dikirim ke <#${channelId}> untuk role **${roleName}**.`,
-          ).toJSON(),
-        ],
-      };
-    }
-
-    if (sub.name === 'stats') {
-      const { channels, counts } = await useCases.configureGuild.setupServerStats(guildId);
-      return {
-        embeds: [
-          formatSuccessEmbed(
-            'Server Stats Created',
-            `Counter aktif: <#${channels.totalChannelId}>, <#${channels.humansChannelId}>, <#${channels.botsChannelId}> (\`${counts.totalMembers}\` members).`,
-            'Counter otomatis diperbarui saat member bergabung atau keluar.',
-          ).toJSON(),
-        ],
-      };
-    }
-
+  if (commandName === 'setup-status') {
     const [guildName, config] = await Promise.all([
       fetchGuildName(rest, guildId),
       useCases.configureGuild.getConfig(guildId),
     ]);
     return { embeds: [formatSetupStatusEmbed(guildName, config).toJSON()] };
-  }
-
-  if (commandName === 'edit-bot') {
-    const sub = options.getSubcommand();
-    if (sub.name === 'name') {
-      const scope = (sub.options.getString('scope') ?? 'global') as 'global' | 'nickname';
-      const name = sub.options.getString('name');
-      const reset = sub.options.getBoolean('reset') ?? false;
-      const [result, guildName] = await Promise.all([
-        useCases.manageBotProfile.updateName({ guildId, scope, name, reset }),
-        fetchGuildName(rest, guildId),
-      ]);
-      return { embeds: [formatBotNameEmbed(result.scope, result.name, guildName).toJSON()] };
-    }
-
-    if (sub.name === 'avatar') {
-      const reset = sub.options.getBoolean('reset') ?? false;
-      const imageData = reset
-        ? null
-        : await downloadImageInput(sub.options.getAttachment('image'), sub.options.getString('url'), {
-            label: 'avatar',
-            allowGif: true,
-          });
-      const result = await useCases.manageBotProfile.updateAvatar({ imageData, reset });
-      return { embeds: [formatBotAvatarEmbed(result.avatarUrl, result.reset).toJSON()] };
-    }
-
-    if (sub.name === 'status') {
-      const result = await useCases.manageBotProfile.updatePresence({
-        status: sub.options.getString('status') as BotPresenceStatus | null,
-        activityType: sub.options.getString('activity_type') as BotActivityKind | null,
-        activityText: sub.options.getString('activity_text'),
-        clearActivity: sub.options.getBoolean('clear_activity') ?? false,
-      });
-      return { embeds: [formatBotPresenceEmbed(result).toJSON()] };
-    }
-
-    const reset = sub.options.getBoolean('reset') ?? false;
-    const imageData = reset
-      ? null
-      : await downloadImageInput(sub.options.getAttachment('image'), sub.options.getString('url'), {
-          label: 'banner',
-          allowGif: true,
-        });
-    const result = await useCases.manageBotProfile.updateBanner({ imageData, reset });
-    return { embeds: [formatBotBannerEmbed(result.bannerUrl, result.reset).toJSON()] };
   }
 
   if (commandName === 'create-category' || commandName === 'create-channel') {
@@ -481,41 +343,6 @@ async function handleChatCommand(
         formatSuccessEmbed(
           'Self-Role Panel Posted',
           `Panel **${prepared.title}** (\`${prepared.roles.length}\` role) berhasil dikirim ke <#${channelId}>.`,
-        ).toJSON(),
-      ],
-    };
-  }
-
-  if (commandName === 'level') {
-    const target = options.getResolvedUser('member') ?? actor;
-    const summary = await useCases.levelMember.getMemberRank(guildId, target.id);
-    return {
-      embeds: [formatRankEmbed(target.username, buildUserAvatarUrl(target), summary).toJSON()],
-    };
-  }
-
-  if (commandName === 'leaderboard') {
-    const [guildName, entries] = await Promise.all([
-      fetchGuildName(rest, guildId),
-      useCases.levelMember.getLeaderboard(guildId, 10),
-    ]);
-    return { embeds: [formatLeaderboardEmbed(guildName, entries).toJSON()] };
-  }
-
-  if (commandName === 'invites') {
-    const target = options.getResolvedUser('member') ?? actor;
-    const [stats, top] = await Promise.all([
-      useCases.manageInvites.getMemberStats(guildId, target.id),
-      useCases.manageInvites.getTopInviters(guildId, 5),
-    ]);
-    return {
-      embeds: [
-        formatInvitesEmbed(
-          target.id,
-          target.username,
-          buildUserAvatarUrl(target),
-          stats,
-          top,
         ).toJSON(),
       ],
     };

@@ -57,11 +57,11 @@ describe('Netlify HTTP interactions & signature verification', () => {
   it('determines ephemeral vs public deferral correctly', () => {
     const publicCmd = {
       type: InteractionType.ApplicationCommand,
-      data: { name: 'level' },
+      data: { name: 'server-stats' },
     } as unknown as APIInteraction;
     const adminCmd = {
       type: InteractionType.ApplicationCommand,
-      data: { name: 'create-role' },
+      data: { name: 'setup-verify' },
     } as unknown as APIInteraction;
     const component = {
       type: InteractionType.MessageComponent,
@@ -74,9 +74,17 @@ describe('Netlify HTTP interactions & signature verification', () => {
 
   it('executes HTTP chat commands, enforces permissions, and handles components', async () => {
     const useCases = {
-      manageBotProfile: {
-        async updateName(input: { scope: 'global' | 'nickname'; name: string | null }) {
-          return { scope: input.scope, name: input.name };
+      configureGuild: {
+        async setupServerStats() {
+          return {
+            channels: {
+              categoryId: 'c1',
+              totalChannelId: 't1',
+              humansChannelId: 'h1',
+              botsChannelId: 'b1',
+            },
+            counts: { totalMembers: 42 },
+          };
         },
       },
       verifyMember: {
@@ -104,28 +112,18 @@ describe('Netlify HTTP interactions & signature verification', () => {
       guild_id: 'g1',
       channel_id: 'ch1',
       member: {
-        permissions: PermissionFlagsBits.Administrator.toString(),
+        permissions: PermissionFlagsBits.ManageGuild.toString(),
         user: { id: 'u1', username: 'owner', discriminator: '0', avatar: null },
       },
       data: {
         id: 'cmd-1',
-        name: 'edit-bot',
+        name: 'setup-stats',
         type: 1,
-        options: [
-          {
-            name: 'name',
-            type: 1,
-            options: [
-              { name: 'name', type: 3, value: 'dc_bot_netlify' },
-              { name: 'scope', type: 3, value: 'global' },
-            ],
-          },
-        ],
       },
     } as unknown as APIInteraction;
 
     const okRes = await executeHttpInteraction(adminInteraction, { rest, useCases });
-    assert.equal(okRes.embeds[0]?.title, heading(GLYPHS.check, 'Bot Name Updated'));
+    assert.equal(okRes.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Created'));
 
     const nonAdminInteraction = {
       ...adminInteraction,

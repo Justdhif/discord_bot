@@ -56,24 +56,19 @@ export function formatSetupStatusEmbed(
 ): EmbedBuilder {
   const ch = (id: string | null) => (id ? `<#${id}>` : '`Not set`');
   const rl = (id: string | null) => (id ? `<@&${id}>` : '`Not set`');
-  const welcomeBanner = config.welcomeBannerUrl || config.welcomeBannerData ? '`Custom`' : '`Default`';
-  const leftBanner = config.leftBannerUrl || config.leftBannerData ? '`Custom`' : '`Default`';
 
   return createThemeEmbed('info', 'Bot Configuration', GLYPHS.anchor).setDescription(
     [
       `${badge(guildName)}`,
       '',
-      sectionLabel('routing & banners'),
-      `${GLYPHS.pointer} **Welcome:** ${ch(config.welcomeChannelId)} ${GLYPHS.dot} Banner: ${welcomeBanner}`,
-      `${GLYPHS.pointer} **Left:** ${ch(config.leftChannelId)} ${GLYPHS.dot} Banner: ${leftBanner}`,
-      `${GLYPHS.pointer} **Level-Up:** ${ch(config.levelUpChannelId)}`,
-      `${GLYPHS.pointer} **Verify:** ${ch(config.verifyChannelId)} ${GLYPHS.dot} Role: ${rl(config.verifyRoleId)}`,
+      sectionLabel('verification'),
+      `${GLYPHS.pointer} **Verify Channel:** ${ch(config.verifyChannelId)} ${GLYPHS.dot} Role: ${rl(config.verifyRoleId)}`,
       '',
       GLYPHS.divider,
       sectionLabel('server stats'),
       `${GLYPHS.pointer} ${ch(config.statsTotalChannelId)} ${GLYPHS.dot} ${ch(config.statsHumansChannelId)} ${GLYPHS.dot} ${ch(config.statsBotsChannelId)}`,
       '',
-      subtext('Gunakan /setup <subcommand> untuk mengubah konfigurasi.'),
+      subtext('Gunakan /setup-verify atau /setup-stats untuk mengubah konfigurasi.'),
     ].join('\n'),
   );
 }
