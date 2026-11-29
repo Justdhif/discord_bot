@@ -13,11 +13,17 @@ import {
   REST,
   Routes,
 } from 'discord.js';
-import { assertCommandAllowed } from '../../application/validation/command-access.js';
+import {
+  assertCommandAllowed,
+  type CommandAccessPolicy,
+} from '../../application/validation/command-access.js';
 import type { ChannelPreset } from '../../application/validation/permission-parser.js';
 import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats-metrics.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
-import { ValidationError } from '../../domain/errors/domain-error.js';
+import {
+  PermissionError,
+  ValidationError,
+} from '../../domain/errors/domain-error.js';
 import type {
   ChannelKind,
   CleanupScope,
@@ -47,16 +53,130 @@ import {
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
 import {
+  applyStatsBuilderUiSelection,
   handleStatsBuilderComponent,
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
-
-const syncedBotRoleGuilds = new Set<string>();
 
 export interface HttpInteractionPayload {
   embeds: Array<ReturnType<EmbedBuilder['toJSON']>>;
   components?: unknown[];
   flags?: number;
+}
+
+function readGuildLabelFromMessage(interaction: APIInteraction): string {
+  if ('guild' in interaction && interaction.guild && 'name' in interaction.guild) {
+    const guildName = (interaction.guild as { name?: unknown }).name;
+    if (typeof guildName === 'string' && guildName.trim()) return guildName.trim();
+  }
+  if (
+    interaction.type === InteractionType.MessageComponent &&
+    interaction.message.embeds?.[0]?.description
+  ) {
+    const match = interaction.message.embeds[0].description.match(/^\[ ([^\]]+) \]/);
+    if (match?.[1]) return match[1];
+  }
+  return 'Server Stats';
+}
+
+export function tryExecuteFastHttpInteraction(
+  interaction: APIInteraction,
+  policy: CommandAccessPolicy,
+): {
+  type: InteractionResponseType;
+  data: {
+    embeds: Array<ReturnType<EmbedBuilder['toJSON']>>;
+    components?: unknown[];
+    flags?: number;
+  };
+} | null {
+  try {
+    if (
+      interaction.type === InteractionType.ApplicationCommand &&
+      interaction.data.name === 'setup-stats'
+    ) {
+      const guildId = interaction.guild_id;
+      const member = interaction.member;
+      if (!guildId || !member) {
+        throw new ValidationError('Command ini hanya dapat dijalankan di dalam server.');
+      }
+      assertCommandAllowed({
+        userId: member.user.id,
+        memberPermissionBits: member.permissions ? BigInt(member.permissions) : null,
+        requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS['setup-stats'] ?? null,
+        policy,
+      });
+
+      const chat = interaction as APIChatInputApplicationCommandInteraction;
+      const options = new OptionReader(chat.data.options, chat.data.resolved?.users);
+      const initialRoleId = options.getSnowflake('role');
+      const initialMetrics: ServerStatMetric[] = initialRoleId
+        ? [...DEFAULT_STATS_METRICS, 'role_members']
+        : [...DEFAULT_STATS_METRICS];
+      const panel = formatStatsBuilderMessage(
+        readGuildLabelFromMessage(interaction),
+        member.user.id,
+        initialMetrics,
+        initialRoleId,
+      );
+
+      return {
+        type: InteractionResponseType.ChannelMessageWithSource,
+        data: {
+          embeds: panel.embeds.map((e) => e.toJSON()),
+          components: panel.components.map((c) => c.toJSON()),
+        },
+      };
+    }
+
+    if (
+      interaction.type === InteractionType.MessageComponent &&
+      isStatsUpdateAction(interaction.data?.custom_id ?? '')
+    ) {
+      const userId = interaction.member?.user.id ?? interaction.user?.id;
+      if (!interaction.guild_id || !userId) {
+        throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
+      }
+      const memberPerms = interaction.member?.permissions
+        ? BigInt(interaction.member.permissions)
+        : null;
+      assertCommandAllowed({
+        userId,
+        memberPermissionBits: memberPerms,
+        requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS['setup-stats'] ?? null,
+        policy,
+      });
+
+      const values = 'values' in interaction.data ? interaction.data.values : [];
+      const panel = applyStatsBuilderUiSelection({
+        guildName: readGuildLabelFromMessage(interaction),
+        actorId: userId,
+        customId: interaction.data.custom_id,
+        values,
+      });
+
+      return {
+        type: InteractionResponseType.UpdateMessage,
+        data: {
+          embeds: panel.embeds.map((e) => e.toJSON()),
+          components: panel.components.map((c) => c.toJSON()),
+        },
+      };
+    }
+
+    return null;
+  } catch (error) {
+    if (error instanceof PermissionError || error instanceof ValidationError) {
+      return {
+        type: InteractionResponseType.ChannelMessageWithSource,
+        data: {
+          embeds: [formatErrorEmbed(error).toJSON()],
+          flags: MessageFlags.Ephemeral,
+        },
+      };
+    }
+    throw error;
+  }
 }
 
 export function isEphemeralHttpInteraction(interaction: APIInteraction): boolean {
@@ -194,11 +314,6 @@ async function handleChatCommand(
     interaction.data.resolved?.users,
   );
   const { useCases, rest } = runtime;
-
-  if (!syncedBotRoleGuilds.has(guildId)) {
-    await useCases.manageRoles.ensureBotControlRole(guildId).catch(() => undefined);
-    syncedBotRoleGuilds.add(guildId);
-  }
 
   if (commandName === 'setup-verify') {
     const channelId = options.getRequiredSnowflake('channel');

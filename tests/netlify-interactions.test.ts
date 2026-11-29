@@ -17,6 +17,7 @@ import {
   executeHttpInteraction,
   isEphemeralHttpInteraction,
   resolveInitialHttpAck,
+  tryExecuteFastHttpInteraction,
 } from '../src/presentation/http/discord-http-interactions.js';
 import {
   signInternalPayload,
@@ -143,10 +144,14 @@ describe('Netlify HTTP interactions & signature verification', () => {
       },
     } as unknown as APIInteraction;
 
+    const fastSetup = tryExecuteFastHttpInteraction(adminInteraction, useCases.accessPolicy);
+    assert.equal(fastSetup?.type, InteractionResponseType.ChannelMessageWithSource);
+    assert.equal(fastSetup?.data.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
+
     const okRes = await executeHttpInteraction(adminInteraction, { rest, useCases });
     assert.equal(okRes.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
     assert.equal(okRes.components?.length, 3);
-    assert.equal(ensuredBotRoleForGuild, 'g1');
+    assert.equal(ensuredBotRoleForGuild, null);
 
     const mask = encodeStatsMetricsMask(['bots', 'no_role_members', 'role_members']);
     assert.deepEqual(decodeStatsMetricsMask(mask), ['bots', 'role_members', 'no_role_members']);
@@ -175,6 +180,10 @@ describe('Netlify HTTP interactions & signature verification', () => {
       resolveInitialHttpAck(roleSelectInteraction).type,
       InteractionResponseType.DeferredMessageUpdate,
     );
+    const fastRoleUpdate = tryExecuteFastHttpInteraction(roleSelectInteraction, useCases.accessPolicy);
+    assert.equal(fastRoleUpdate?.type, InteractionResponseType.UpdateMessage);
+    assert.ok(fastRoleUpdate?.data.embeds[0]?.description?.includes('<@&777777777777777777>'));
+
     const updatedBuilder = await executeHttpInteraction(roleSelectInteraction, { rest, useCases });
     assert.equal(updatedBuilder.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
     assert.ok(updatedBuilder.embeds[0]?.description?.includes('<@&777777777777777777>'));

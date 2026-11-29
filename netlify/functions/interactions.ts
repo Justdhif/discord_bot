@@ -4,7 +4,11 @@ import {
   InteractionType,
   MessageFlags,
 } from 'discord.js';
-import { resolveInitialHttpAck } from '../../src/presentation/http/discord-http-interactions.js';
+import { parseAllowedUserIds } from '../../src/application/validation/command-access.js';
+import {
+  resolveInitialHttpAck,
+  tryExecuteFastHttpInteraction,
+} from '../../src/presentation/http/discord-http-interactions.js';
 import {
   signInternalPayload,
   verifyDiscordSignature,
@@ -35,6 +39,13 @@ export default async function handler(req: Request): Promise<Response> {
   const interaction = JSON.parse(rawBody) as APIInteraction;
   if (interaction.type === InteractionType.Ping) {
     return Response.json({ type: InteractionResponseType.Pong });
+  }
+
+  const fastResponse = tryExecuteFastHttpInteraction(interaction, {
+    allowedUserIds: new Set(parseAllowedUserIds(process.env.BOT_ALLOWED_USER_IDS)),
+  });
+  if (fastResponse) {
+    return Response.json(fastResponse);
   }
 
   const internalTimestamp = Math.floor(Date.now() / 1000).toString();

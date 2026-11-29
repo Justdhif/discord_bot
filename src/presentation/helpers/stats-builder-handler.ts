@@ -32,6 +32,57 @@ export function isStatsUpdateAction(customId: string): boolean {
   return customId.startsWith('stats:metrics:') || customId.startsWith('stats:role:');
 }
 
+export function applyStatsBuilderUiSelection(params: {
+  guildName: string;
+  actorId: string;
+  customId: string;
+  values: string[];
+}): {
+  embeds: EmbedBuilder[];
+  components: Array<
+    | ActionRowBuilder<StringSelectMenuBuilder>
+    | ActionRowBuilder<RoleSelectMenuBuilder>
+    | ActionRowBuilder<ButtonBuilder>
+  >;
+} {
+  const parts = params.customId.split(':');
+  const action = parts[1] as StatsComponentAction | undefined;
+  const ownerId = parts[2] ?? '';
+
+  if (!ownerId || params.actorId !== ownerId) {
+    throw new PermissionError('Jalankan `/setup-stats` sendiri untuk mengubah konfigurasi stats.');
+  }
+
+  if (action === 'metrics') {
+    const roleToken = parts[3] ?? '0';
+    const roleId = roleToken !== '0' ? roleToken : null;
+    const nextMetrics = parseStatsMetricKeys(params.values);
+    return formatStatsBuilderMessage(params.guildName, ownerId, nextMetrics, roleId);
+  }
+
+  if (action === 'role') {
+    const mask = Number(parts[3] ?? '0');
+    const decoded = decodeStatsMetricsMask(mask);
+    const baseMetrics: ServerStatMetric[] =
+      decoded.length > 0 ? decoded : [...DEFAULT_STATS_METRICS];
+    const selectedRoleId = params.values[0] ?? null;
+
+    let nextMetrics: ServerStatMetric[];
+    if (selectedRoleId) {
+      nextMetrics = baseMetrics.includes('role_members')
+        ? baseMetrics
+        : [...baseMetrics, 'role_members'];
+    } else {
+      const withoutRole = baseMetrics.filter((m) => m !== 'role_members');
+      nextMetrics = withoutRole.length > 0 ? withoutRole : [...DEFAULT_STATS_METRICS];
+    }
+
+    return formatStatsBuilderMessage(params.guildName, ownerId, nextMetrics, selectedRoleId);
+  }
+
+  throw new ValidationError('Aksi update builder stats tidak valid.');
+}
+
 export async function handleStatsBuilderComponent(params: {
   guildId: string;
   guildName: string;
@@ -56,41 +107,22 @@ export async function handleStatsBuilderComponent(params: {
     policy: params.useCases.accessPolicy,
   });
 
+  if (isStatsUpdateAction(params.customId)) {
+    const panel = applyStatsBuilderUiSelection({
+      guildName: params.guildName,
+      actorId: params.actorId,
+      customId: params.customId,
+      values: params.values,
+    });
+    return { mode: 'update', ...panel };
+  }
+
   const parts = params.customId.split(':');
   const action = parts[1] as StatsComponentAction | undefined;
   const ownerId = parts[2] ?? '';
 
   if (!ownerId || params.actorId !== ownerId) {
     throw new PermissionError('Jalankan `/setup-stats` sendiri untuk mengubah konfigurasi stats.');
-  }
-
-  if (action === 'metrics') {
-    const roleToken = parts[3] ?? '0';
-    const roleId = roleToken !== '0' ? roleToken : null;
-    const nextMetrics = parseStatsMetricKeys(params.values);
-    const panel = formatStatsBuilderMessage(params.guildName, ownerId, nextMetrics, roleId);
-    return { mode: 'update', ...panel };
-  }
-
-  if (action === 'role') {
-    const mask = Number(parts[3] ?? '0');
-    const decoded = decodeStatsMetricsMask(mask);
-    const baseMetrics: ServerStatMetric[] =
-      decoded.length > 0 ? decoded : [...DEFAULT_STATS_METRICS];
-    const selectedRoleId = params.values[0] ?? null;
-
-    let nextMetrics: ServerStatMetric[];
-    if (selectedRoleId) {
-      nextMetrics = baseMetrics.includes('role_members')
-        ? baseMetrics
-        : [...baseMetrics, 'role_members'];
-    } else {
-      const withoutRole = baseMetrics.filter((m) => m !== 'role_members');
-      nextMetrics = withoutRole.length > 0 ? withoutRole : [...DEFAULT_STATS_METRICS];
-    }
-
-    const panel = formatStatsBuilderMessage(params.guildName, ownerId, nextMetrics, selectedRoleId);
-    return { mode: 'update', ...panel };
   }
 
   if (action === 'preview' || action === 'apply') {

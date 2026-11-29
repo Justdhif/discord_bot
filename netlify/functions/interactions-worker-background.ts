@@ -36,6 +36,7 @@ import { verifyInternalPayload } from '../../src/presentation/http/discord-signa
 
 let cachedPool: Pool | null = null;
 let cachedSchemaPromise: Promise<void> | null = null;
+const syncedBotRoleGuilds = new Set<string>();
 
 // Serverless HTTP mode does not listen to Gateway join/leave events, so omit native canvas dependency from bundle.
 const unusedBannerRenderer: BannerRenderer = {
@@ -57,6 +58,16 @@ function getWarmPool(databaseUrl: string): Promise<Pool> {
   return cachedSchemaPromise.then(() => cachedPool as Pool);
 }
 
+function createLazyPool(databaseUrl: string): Pool {
+  // Defer Neon connection and DDL setup until a handler actually runs a database query.
+  return {
+    query: (...args: unknown[]) =>
+      getWarmPool(databaseUrl).then((pool) =>
+        (pool.query as (...qArgs: unknown[]) => Promise<unknown>)(...args),
+      ),
+  } as unknown as Pool;
+}
+
 export default async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') {
     return Response.json({ error: 'Method Not Allowed' }, { status: 405 });
@@ -72,7 +83,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const interaction = JSON.parse(rawBody) as APIInteraction;
-  const pool = await getWarmPool(env.databaseUrl);
+  const pool = createLazyPool(env.databaseUrl);
   const rest = new REST({ version: '10' }).setToken(env.discordToken);
   const gateway = new DiscordRestGateway(rest, env.discordClientId);
 
@@ -106,12 +117,26 @@ export default async function handler(req: Request): Promise<Response> {
   };
 
   const payload = await executeHttpInteraction(interaction, { rest, useCases });
-  await patchInteractionOriginalMessage(
-    rest,
-    interaction.application_id,
-    interaction.token,
-    payload,
-  );
+  const guildId = interaction.guild_id;
+  const ensureRoleTask =
+    guildId && !syncedBotRoleGuilds.has(guildId)
+      ? useCases.manageRoles
+          .ensureBotControlRole(guildId)
+          .then(() => {
+            syncedBotRoleGuilds.add(guildId);
+          })
+          .catch(() => undefined)
+      : Promise.resolve();
+
+  await Promise.all([
+    patchInteractionOriginalMessage(
+      rest,
+      interaction.application_id,
+      interaction.token,
+      payload,
+    ),
+    ensureRoleTask,
+  ]);
 
   return Response.json({ ok: true });
 }

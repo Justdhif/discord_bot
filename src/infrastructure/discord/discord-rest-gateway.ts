@@ -415,16 +415,19 @@ export class DiscordRestGateway implements DiscordGateway {
     guildId: string,
     targetRoleId: string | null = null,
   ): Promise<GuildCountsSnapshot> {
-    const guild = (await this.rest.get(Routes.guild(guildId), {
-      query: new URLSearchParams({ with_counts: 'true' }),
-    })) as APIGuild & {
-      approximate_member_count?: number;
-      approximate_presence_count?: number;
-    };
-
-    const roles = (await this.rest.get(Routes.guildRoles(guildId))) as APIRole[];
-    const channels = (await this.rest.get(Routes.guildChannels(guildId))) as APIChannel[];
-    const members = await this.fetchGuildMembersSample(guildId);
+    const [guild, roles, channels, members] = await Promise.all([
+      this.rest.get(Routes.guild(guildId), {
+        query: new URLSearchParams({ with_counts: 'true' }),
+      }) as Promise<
+        APIGuild & {
+          approximate_member_count?: number;
+          approximate_presence_count?: number;
+        }
+      >,
+      this.rest.get(Routes.guildRoles(guildId)) as Promise<APIRole[]>,
+      this.rest.get(Routes.guildChannels(guildId)) as Promise<APIChannel[]>,
+      this.fetchGuildMembersSample(guildId),
+    ]);
 
     const totalMembers = guild.approximate_member_count ?? members?.length ?? 0;
     const bots = members ? members.filter((m) => m.user?.bot).length : 0;
