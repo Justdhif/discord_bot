@@ -52,7 +52,7 @@ export const SERVER_STAT_METRICS: readonly ServerStatMetricOption[] = [
     key: 'no_role_members',
     bit: 1 << 5,
     label: 'No Role',
-    emoji: '🪪',
+    emoji: '👤',
     description: 'Member manusia tanpa role tambahan selain @everyone',
   },
   {

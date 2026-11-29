@@ -76,7 +76,7 @@ export function formatServerStatsEmbed(
     { name: '🧑 Humans', value: `\`${counts.humans}\``, inline: true },
     { name: '🤖 Bots', value: `\`${counts.bots}\``, inline: true },
     { name: '🟢 Online', value: `\`${counts.onlineCount}\``, inline: true },
-    { name: '🪪 No Role', value: `\`${counts.noRoleCount}\``, inline: true },
+    { name: '👤 No Role', value: `\`${counts.noRoleCount}\``, inline: true },
     { name: '📁 Channels', value: `\`${counts.channelCount}\``, inline: true },
     { name: '🏷️ Roles', value: `\`${counts.roleCount}\``, inline: true },
     { name: '💎 Boosts', value: `\`${counts.boostCount}\` (Tier ${counts.boostTier})`, inline: true },
@@ -153,7 +153,7 @@ export function formatStatsBuilderMessage(
   const roleMenu = new RoleSelectMenuBuilder()
     .setCustomId(`stats:role:${ownerId}:${mask}`)
     .setPlaceholder('Pilih role khusus (untuk metrik Role Holders)...')
-    .setMinValues(0)
+    .setMinValues(1)
     .setMaxValues(1);
   if (targetRoleId) {
     roleMenu.setDefaultRoles(targetRoleId);
@@ -163,12 +163,12 @@ export function formatStatsBuilderMessage(
     new ButtonBuilder()
       .setCustomId(`stats:apply:${ownerId}:${mask}:${roleToken}`)
       .setLabel('Create Stats Channels')
-      .setEmoji(GLYPHS.check)
+      .setEmoji('✅')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`stats:preview:${ownerId}:${mask}:${roleToken}`)
       .setLabel('Preview Summary')
-      .setEmoji(GLYPHS.spark)
+      .setEmoji('📊')
       .setStyle(ButtonStyle.Secondary),
   );
 

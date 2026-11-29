@@ -123,7 +123,7 @@ export function formatVerifyPanelMessage(
     new ButtonBuilder()
       .setCustomId(VERIFY_BUTTON_ID)
       .setLabel('Verify Account')
-      .setEmoji(GLYPHS.check)
+      .setEmoji('✅')
       .setStyle(ButtonStyle.Success),
   );
 
