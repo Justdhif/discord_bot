@@ -1,0 +1,524 @@
+import {
+  ActivityType,
+  ChannelType,
+  type Client,
+  DiscordAPIError,
+  type Guild,
+  type GuildMember,
+  type OverwriteResolvable,
+  PermissionFlagsBits,
+  type PermissionResolvable,
+  type Role,
+} from 'discord.js';
+import type {
+  BotActivityKind,
+  BotPresenceConfig,
+} from '../../domain/entities/bot-profile.js';
+import {
+  DomainError,
+  NotFoundError,
+  PermissionError,
+  ValidationError,
+} from '../../domain/errors/domain-error.js';
+import type {
+  ChannelKind,
+  CreateChannelInput,
+  CreatedChannelResult,
+  CreatedRoleResult,
+  CreatedStatsChannels,
+  CreateRoleInput,
+  DiscordGateway,
+  GuildCountsSnapshot,
+} from '../../domain/services/discord-gateway.js';
+import type { GuildStructureContext } from '../../domain/services/structure-planner.js';
+
+const STATS_RENAME_COOLDOWN_MS = 330_000;
+
+const ACTIVITY_TYPE_MAP: Record<BotActivityKind, ActivityType> = {
+  playing: ActivityType.Playing,
+  listening: ActivityType.Listening,
+  watching: ActivityType.Watching,
+  competing: ActivityType.Competing,
+  custom: ActivityType.Custom,
+};
+
+const CHANNEL_TYPE_MAP: Record<
+  ChannelKind,
+  | ChannelType.GuildCategory
+  | ChannelType.GuildText
+  | ChannelType.GuildVoice
+  | ChannelType.GuildAnnouncement
+  | ChannelType.GuildForum
+> = {
+  category: ChannelType.GuildCategory,
+  text: ChannelType.GuildText,
+  voice: ChannelType.GuildVoice,
+  announcement: ChannelType.GuildAnnouncement,
+  forum: ChannelType.GuildForum,
+};
+
+export class DiscordGuildGateway implements DiscordGateway {
+  private readonly lastRenameAt = new Map<string, number>();
+  private readonly pendingRenames = new Map<string, ReturnType<typeof setTimeout>>();
+
+  constructor(private readonly client: Client) {}
+
+  async createChannel(input: CreateChannelInput): Promise<CreatedChannelResult> {
+    const guild = await this.fetchGuild(input.guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      throw new PermissionError('Bot membutuhkan permission `Manage Channels` untuk membuat channel/category.');
+    }
+
+    if (input.parentId) {
+      const parent = guild.channels.cache.get(input.parentId) ??
+        (await guild.channels.fetch(input.parentId).catch(() => null));
+      if (!parent || parent.type !== ChannelType.GuildCategory) {
+        throw new ValidationError('Category tujuan tidak ditemukan atau bukan category.');
+      }
+    }
+
+    const permissionOverwrites: OverwriteResolvable[] = input.overwrites.map((spec) => ({
+      id: spec.targetId,
+      allow: this.resolvePermissionFlags(spec.allow),
+      deny: this.resolvePermissionFlags(spec.deny),
+    }));
+
+    const created = await guild.channels.create({
+      name: input.name,
+      type: CHANNEL_TYPE_MAP[input.kind],
+      parent: input.parentId ?? undefined,
+      topic: input.topic ?? undefined,
+      permissionOverwrites: permissionOverwrites.length > 0 ? permissionOverwrites : undefined,
+    });
+
+    return {
+      channelId: created.id,
+      name: created.name,
+      kind: input.kind,
+      parentId: created.parentId ?? null,
+    };
+  }
+
+  async createRole(input: CreateRoleInput): Promise<CreatedRoleResult> {
+    const guild = await this.fetchGuild(input.guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      throw new PermissionError('Bot membutuhkan permission `Manage Roles` untuk membuat role.');
+    }
+
+    const resolvedFlags = this.resolvePermissionFlags(input.permissions);
+    try {
+      const created = await guild.roles.create({
+        name: input.name,
+        permissions: resolvedFlags,
+        colors: input.colorHex !== null ? { primaryColor: input.colorHex } : undefined,
+        hoist: input.hoist,
+        mentionable: input.mentionable,
+      });
+
+      return {
+        roleId: created.id,
+        name: created.name,
+        permissions: input.permissions,
+        colorHex: input.colorHex,
+      };
+    } catch (error) {
+      if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
+        throw new PermissionError(
+          'Bot tidak memiliki izin yang cukup untuk membuat role dengan permission tersebut (pastikan bot punya permission yang diberikan atau `Administrator`).',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async ensureManageableRole(
+    guildId: string,
+    roleId: string,
+  ): Promise<{ roleId: string; name: string }> {
+    const guild = await this.fetchGuild(guildId);
+    const botMember = await this.fetchBotMember(guild);
+    const role = await this.fetchManageableRole(guild, botMember, roleId);
+    return { roleId: role.id, name: role.name };
+  }
+
+  async assignRole(
+    guildId: string,
+    userId: string,
+    roleId: string,
+    reason: string,
+  ): Promise<boolean> {
+    const { member, role } = await this.resolveMemberAndRole(guildId, userId, roleId);
+    if (member.roles.cache.has(role.id)) return false;
+    await member.roles.add(role, reason);
+    return true;
+  }
+
+  async removeRole(
+    guildId: string,
+    userId: string,
+    roleId: string,
+    reason: string,
+  ): Promise<boolean> {
+    const { member, role } = await this.resolveMemberAndRole(guildId, userId, roleId);
+    if (!member.roles.cache.has(role.id)) return false;
+    await member.roles.remove(role, reason);
+    return true;
+  }
+
+  async toggleRole(
+    guildId: string,
+    userId: string,
+    roleId: string,
+    reason: string,
+  ): Promise<'added' | 'removed'> {
+    const { member, role } = await this.resolveMemberAndRole(guildId, userId, roleId);
+    if (member.roles.cache.has(role.id)) {
+      await member.roles.remove(role, reason);
+      return 'removed';
+    }
+    await member.roles.add(role, reason);
+    return 'added';
+  }
+
+  async kickMember(
+    guildId: string,
+    actorId: string,
+    targetId: string,
+    reason: string,
+  ): Promise<void> {
+    const guild = await this.fetchGuild(guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (!botMember.permissions.has(PermissionFlagsBits.KickMembers)) {
+      throw new PermissionError('Bot membutuhkan permission `Kick Members`.');
+    }
+
+    const actor = await guild.members.fetch(actorId);
+    const target = await guild.members.fetch(targetId).catch(() => null);
+    if (!target) {
+      throw new NotFoundError('Member tidak ditemukan di server ini.');
+    }
+
+    if (target.id === guild.ownerId) {
+      throw new PermissionError('Owner server tidak dapat di-kick.');
+    }
+    if (
+      actor.id !== guild.ownerId &&
+      actor.roles.highest.position <= target.roles.highest.position
+    ) {
+      throw new PermissionError('Role Anda harus lebih tinggi daripada role target untuk melakukan kick.');
+    }
+    if (!target.kickable) {
+      throw new PermissionError('Bot tidak dapat meng-kick member ini karena posisi role bot lebih rendah atau setara.');
+    }
+
+    await target.kick(reason);
+  }
+
+  async getGuildCounts(guildId: string): Promise<GuildCountsSnapshot> {
+    const guild = await this.fetchGuild(guildId);
+    const members = await guild.members.fetch({ withPresences: false }).catch(() => guild.members.cache);
+    const bots = members.filter((m) => m.user.bot).size;
+    const totalMembers = Math.max(guild.memberCount, members.size);
+    const humans = Math.max(0, totalMembers - bots);
+    const onlineCount = guild.members.cache.filter(
+      (m) => m.presence && m.presence.status !== 'offline',
+    ).size;
+
+    return {
+      guildName: guild.name,
+      totalMembers,
+      humans,
+      bots,
+      onlineCount,
+      roleCount: guild.roles.cache.size,
+      channelCount: guild.channels.cache.size,
+      boostCount: guild.premiumSubscriptionCount ?? 0,
+      boostTier: guild.premiumTier,
+    };
+  }
+
+  async createStatsChannels(
+    guildId: string,
+    counts: GuildCountsSnapshot,
+  ): Promise<CreatedStatsChannels> {
+    const guild = await this.fetchGuild(guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      throw new PermissionError('Bot membutuhkan permission `Manage Channels` untuk membuat Server Stats.');
+    }
+
+    const lockedOverwrites: OverwriteResolvable[] = [
+      {
+        id: guild.roles.everyone.id,
+        allow: [PermissionFlagsBits.ViewChannel],
+        deny: [PermissionFlagsBits.Connect],
+      },
+    ];
+
+    const category = await guild.channels.create({
+      name: '◈ SERVER STATS',
+      type: ChannelType.GuildCategory,
+      permissionOverwrites: lockedOverwrites,
+    });
+
+    const totalChannel = await guild.channels.create({
+      name: `◈ Members: ${counts.totalMembers}`,
+      type: ChannelType.GuildVoice,
+      parent: category.id,
+      permissionOverwrites: lockedOverwrites,
+    });
+
+    const humansChannel = await guild.channels.create({
+      name: `◈ Humans: ${counts.humans}`,
+      type: ChannelType.GuildVoice,
+      parent: category.id,
+      permissionOverwrites: lockedOverwrites,
+    });
+
+    const botsChannel = await guild.channels.create({
+      name: `◈ Bots: ${counts.bots}`,
+      type: ChannelType.GuildVoice,
+      parent: category.id,
+      permissionOverwrites: lockedOverwrites,
+    });
+
+    return {
+      categoryId: category.id,
+      totalChannelId: totalChannel.id,
+      humansChannelId: humansChannel.id,
+      botsChannelId: botsChannel.id,
+    };
+  }
+
+  async updateStatsChannelName(
+    guildId: string,
+    channelId: string,
+    name: string,
+  ): Promise<void> {
+    const existingTimer = this.pendingRenames.get(channelId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this.pendingRenames.delete(channelId);
+    }
+
+    const lastAt = this.lastRenameAt.get(channelId) ?? 0;
+    const elapsed = Date.now() - lastAt;
+
+    if (elapsed >= STATS_RENAME_COOLDOWN_MS) {
+      await this.applyChannelRename(guildId, channelId, name);
+      return;
+    }
+
+    // Discord caps channel renames to 2 requests per 10 minutes per channel.
+    const timer = setTimeout(() => {
+      this.pendingRenames.delete(channelId);
+      void this.applyChannelRename(guildId, channelId, name);
+    }, STATS_RENAME_COOLDOWN_MS - elapsed);
+    timer.unref();
+    this.pendingRenames.set(channelId, timer);
+  }
+
+  async getGuildStructureContext(guildId: string): Promise<GuildStructureContext> {
+    const guild = await this.fetchGuild(guildId);
+    const roles = guild.roles.cache
+      .filter((r) => !r.managed)
+      .sort((a, b) => b.position - a.position)
+      .first(40)
+      .map((r) => ({ id: r.id, name: r.name }));
+
+    const categories = guild.channels.cache
+      .filter((c) => c.type === ChannelType.GuildCategory)
+      .first(30)
+      .map((c) => ({ id: c.id, name: c.name }));
+
+    return {
+      guildName: guild.name,
+      everyoneRoleId: guild.roles.everyone.id,
+      roles,
+      categories,
+    };
+  }
+
+  async updateBotUsername(username: string): Promise<{ username: string }> {
+    const botUser = this.requireClientUser();
+    try {
+      const updated = await botUser.setUsername(username);
+      return { username: updated.username };
+    } catch (error) {
+      throw this.mapBotProfileError(error, 'username');
+    }
+  }
+
+  async updateBotNickname(
+    guildId: string,
+    nickname: string | null,
+  ): Promise<{ nickname: string | null }> {
+    const guild = await this.fetchGuild(guildId);
+    const botMember = await this.fetchBotMember(guild);
+
+    if (
+      !botMember.permissions.has(PermissionFlagsBits.ChangeNickname) &&
+      !botMember.permissions.has(PermissionFlagsBits.ManageNicknames)
+    ) {
+      throw new PermissionError(
+        'Bot membutuhkan permission `Change Nickname` untuk mengubah nickname di server ini.',
+      );
+    }
+
+    const updated = await botMember.setNickname(nickname);
+    return { nickname: updated.nickname ?? null };
+  }
+
+  async updateBotAvatar(imageData: Uint8Array | null): Promise<{ avatarUrl: string }> {
+    const botUser = this.requireClientUser();
+    try {
+      const updated = await botUser.setAvatar(imageData ? Buffer.from(imageData) : null);
+      return { avatarUrl: updated.displayAvatarURL({ size: 512 }) };
+    } catch (error) {
+      throw this.mapBotProfileError(error, 'avatar');
+    }
+  }
+
+  async updateBotBanner(imageData: Uint8Array | null): Promise<{ bannerUrl: string | null }> {
+    const botUser = this.requireClientUser();
+    try {
+      const updated = await botUser.setBanner(imageData ? Buffer.from(imageData) : null);
+      return { bannerUrl: updated.bannerURL({ size: 1024 }) ?? null };
+    } catch (error) {
+      throw this.mapBotProfileError(error, 'banner');
+    }
+  }
+
+  async updateBotPresence(config: BotPresenceConfig): Promise<BotPresenceConfig> {
+    const botUser = this.requireClientUser();
+    const activities = config.activityText
+      ? [
+          {
+            name: config.activityText,
+            type: ACTIVITY_TYPE_MAP[config.activityType ?? 'playing'],
+            state: config.activityType === 'custom' ? config.activityText : undefined,
+          },
+        ]
+      : [];
+
+    botUser.setPresence({
+      status: config.status,
+      activities,
+    });
+
+    return config;
+  }
+
+  private requireClientUser() {
+    if (!this.client.user) {
+      throw new DomainError('CONFLICT', 'Bot client belum siap. Coba lagi sebentar.');
+    }
+    return this.client.user;
+  }
+
+  private mapBotProfileError(error: unknown, targetLabel: 'username' | 'avatar' | 'banner'): Error {
+    if (error instanceof DiscordAPIError) {
+      if (error.status === 429 || error.message.toLowerCase().includes('too fast')) {
+        return new ValidationError(
+          `Discord membatasi perubahan ${targetLabel} terlalu sering. Tunggu beberapa menit sebelum mencoba lagi.`,
+        );
+      }
+      if (error.code === 50035) {
+        return new ValidationError(
+          `Discord menolak perubahan ${targetLabel}: pastikan format/panjang valid dan belum terkena rate limit.`,
+        );
+      }
+    }
+    return error instanceof Error
+      ? error
+      : new DomainError('VALIDATION_ERROR', `Gagal memperbarui ${targetLabel} bot.`);
+  }
+
+  private async applyChannelRename(
+    guildId: string,
+    channelId: string,
+    name: string,
+  ): Promise<void> {
+    try {
+      const guild = await this.fetchGuild(guildId);
+      const channel = guild.channels.cache.get(channelId) ??
+        (await guild.channels.fetch(channelId).catch(() => null));
+      if (!channel || channel.name === name) return;
+      this.lastRenameAt.set(channelId, Date.now());
+      await channel.setName(name);
+    } catch {
+      // Deleted stats channel or transient Discord error should not interrupt member events.
+    }
+  }
+
+  private async fetchGuild(guildId: string): Promise<Guild> {
+    const cached = this.client.guilds.cache.get(guildId);
+    if (cached) return cached;
+    return this.client.guilds.fetch(guildId);
+  }
+
+  private async fetchBotMember(guild: Guild): Promise<GuildMember> {
+    return guild.members.me ?? guild.members.fetchMe();
+  }
+
+  private async fetchManageableRole(
+    guild: Guild,
+    botMember: GuildMember,
+    roleId: string,
+  ): Promise<Role> {
+    const role = guild.roles.cache.get(roleId) ??
+      (await guild.roles.fetch(roleId).catch(() => null));
+    if (!role) {
+      throw new NotFoundError(`Role \`${roleId}\` tidak ditemukan.`);
+    }
+    if (role.id === guild.roles.everyone.id) {
+      throw new ValidationError('Role `@everyone` tidak dapat di-assign atau di-remove.');
+    }
+    if (role.managed) {
+      throw new ValidationError(`Role **${role.name}** dikelola integrasi/bot dan tidak bisa dimodifikasi manual.`);
+    }
+    if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      throw new PermissionError('Bot membutuhkan permission `Manage Roles`.');
+    }
+    if (botMember.roles.highest.position <= role.position) {
+      throw new PermissionError(
+        `Posisi role bot harus lebih tinggi daripada role **${role.name}** di Server Settings.`,
+      );
+    }
+    return role;
+  }
+
+  private async resolveMemberAndRole(
+    guildId: string,
+    userId: string,
+    roleId: string,
+  ): Promise<{ member: GuildMember; role: Role }> {
+    const guild = await this.fetchGuild(guildId);
+    const botMember = await this.fetchBotMember(guild);
+    const role = await this.fetchManageableRole(guild, botMember, roleId);
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member) {
+      throw new NotFoundError('Member tidak ditemukan di server ini.');
+    }
+    return { member, role };
+  }
+
+  private resolvePermissionFlags(flagNames: string[]): PermissionResolvable[] {
+    const bits = PermissionFlagsBits as Record<string, bigint>;
+    const resolved: PermissionResolvable[] = [];
+    for (const name of flagNames) {
+      const bit = bits[name];
+      if (bit === undefined) {
+        throw new ValidationError(`Permission \`${name}\` tidak valid di Discord.`);
+      }
+      resolved.push(bit);
+    }
+    return resolved;
+  }
+}

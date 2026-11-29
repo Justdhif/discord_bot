@@ -1,0 +1,31 @@
+import type {
+  ChatInputCommandInteraction,
+  RESTPostAPIChatInputApplicationCommandsJSONBody,
+} from 'discord.js';
+import type { ConfigureGuildUseCase } from '../../application/use-cases/configure-guild.use-case.js';
+import type { HandleMemberEventsUseCase } from '../../application/use-cases/handle-member-events.use-case.js';
+import type { LevelMemberUseCase } from '../../application/use-cases/level-member.use-case.js';
+import type { ManageBotProfileUseCase } from '../../application/use-cases/manage-bot-profile.use-case.js';
+import type { ManageChannelsUseCase } from '../../application/use-cases/manage-channels.use-case.js';
+import type { ManageInvitesUseCase } from '../../application/use-cases/manage-invites.use-case.js';
+import type { ManageRolesUseCase } from '../../application/use-cases/manage-roles.use-case.js';
+import type { ModerateMemberUseCase } from '../../application/use-cases/moderate-member.use-case.js';
+import type { VerifyMemberUseCase } from '../../application/use-cases/verify-member.use-case.js';
+
+export interface AppUseCases {
+  configureGuild: ConfigureGuildUseCase;
+  handleMemberEvents: HandleMemberEventsUseCase;
+  levelMember: LevelMemberUseCase;
+  manageInvites: ManageInvitesUseCase;
+  verifyMember: VerifyMemberUseCase;
+  manageRoles: ManageRolesUseCase;
+  manageChannels: ManageChannelsUseCase;
+  moderateMember: ModerateMemberUseCase;
+  manageBotProfile: ManageBotProfileUseCase;
+}
+
+export interface BotCommand {
+  name: string;
+  toJSON(): RESTPostAPIChatInputApplicationCommandsJSONBody;
+  execute(interaction: ChatInputCommandInteraction, useCases: AppUseCases): Promise<void>;
+}

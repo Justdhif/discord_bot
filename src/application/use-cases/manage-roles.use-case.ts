@@ -1,0 +1,201 @@
+import type {
+  SelfRoleItem,
+  SelfRolePanel,
+  SelfRolePanelMode,
+} from '../../domain/entities/self-role-panel.js';
+import { NotFoundError, ValidationError } from '../../domain/errors/domain-error.js';
+import type { SelfRoleRepository } from '../../domain/repositories/self-role.repository.js';
+import type {
+  CreatedRoleResult,
+  DiscordGateway,
+} from '../../domain/services/discord-gateway.js';
+import type { StructurePlanner } from '../../domain/services/structure-planner.js';
+import {
+  parseOptionalHexColor,
+  parseRoleIdsInput,
+  requireNonEmptyText,
+} from '../validation/input-guards.js';
+import { parsePermissionList } from '../validation/permission-parser.js';
+
+export interface CreateRoleCommandInput {
+  guildId: string;
+  descriptionPrompt?: string | null;
+  name: string | null;
+  permissionsRaw: string | null;
+  colorRaw: string | null;
+  hoist: boolean | null;
+  mentionable: boolean | null;
+}
+
+export interface CreateRolesOutcome {
+  roles: CreatedRoleResult[];
+  reasonings: string[];
+}
+
+export interface PrepareSelfRolePanelInput {
+  guildId: string;
+  title: string;
+  description: string | null;
+  rolesRaw: string;
+  mode: SelfRolePanelMode;
+}
+
+export class ManageRolesUseCase {
+  constructor(
+    private readonly gateway: DiscordGateway,
+    private readonly selfRoleRepo: SelfRoleRepository,
+    private readonly planner: StructurePlanner,
+  ) {}
+
+  async createRoles(input: CreateRoleCommandInput): Promise<CreateRolesOutcome> {
+    const prompt = input.descriptionPrompt?.trim() ?? '';
+
+    if (prompt.length > 0) {
+      const safePrompt = requireNonEmptyText(prompt, 'Deskripsi role', 2000);
+      const context = await this.gateway.getGuildStructureContext(input.guildId);
+      const plannedItems = await this.planner.planRoles(safePrompt, context);
+
+      const roles: CreatedRoleResult[] = [];
+      const reasonings: string[] = [];
+
+      for (const planned of plannedItems) {
+        const finalName = requireNonEmptyText(
+          plannedItems.length === 1 && input.name ? input.name : planned.name,
+          'Nama role',
+          100,
+        );
+        const permissionsRaw = input.permissionsRaw ?? planned.permissions.join(',');
+        const permissions = parsePermissionList(permissionsRaw);
+        const colorHex = parseOptionalHexColor(input.colorRaw ?? planned.colorHex);
+
+        const created = await this.gateway.createRole({
+          guildId: input.guildId,
+          name: finalName,
+          permissions,
+          colorHex,
+          hoist: input.hoist ?? planned.hoist,
+          mentionable: input.mentionable ?? planned.mentionable,
+        });
+
+        roles.push(created);
+        reasonings.push(planned.reasoning);
+      }
+
+      return { roles, reasonings };
+    }
+
+    if (!input.name) {
+      throw new ValidationError(
+        'Isi `deskripsi` agar AI merancang role otomatis, atau isi `name` untuk mode manual.',
+      );
+    }
+
+    const name = requireNonEmptyText(input.name, 'Nama role', 100);
+    const permissions = parsePermissionList(input.permissionsRaw);
+    const colorHex = parseOptionalHexColor(input.colorRaw);
+
+    const role = await this.gateway.createRole({
+      guildId: input.guildId,
+      name,
+      permissions,
+      colorHex,
+      hoist: input.hoist ?? false,
+      mentionable: input.mentionable ?? false,
+    });
+
+    return { roles: [role], reasonings: [] };
+  }
+
+  async giveRole(
+    guildId: string,
+    userId: string,
+    roleId: string,
+    actorTag: string,
+  ): Promise<{ changed: boolean; roleName: string }> {
+    const role = await this.gateway.ensureManageableRole(guildId, roleId);
+    const changed = await this.gateway.assignRole(
+      guildId,
+      userId,
+      role.roleId,
+      `Role assigned by ${actorTag}`,
+    );
+    return { changed, roleName: role.name };
+  }
+
+  async takeRole(
+    guildId: string,
+    userId: string,
+    roleId: string,
+    actorTag: string,
+  ): Promise<{ changed: boolean; roleName: string }> {
+    const role = await this.gateway.ensureManageableRole(guildId, roleId);
+    const changed = await this.gateway.removeRole(
+      guildId,
+      userId,
+      role.roleId,
+      `Role removed by ${actorTag}`,
+    );
+    return { changed, roleName: role.name };
+  }
+
+  async prepareSelfRolePanel(input: PrepareSelfRolePanelInput): Promise<{
+    title: string;
+    description: string | null;
+    mode: SelfRolePanelMode;
+    roles: SelfRoleItem[];
+  }> {
+    const title = requireNonEmptyText(input.title, 'Judul panel', 256);
+    const description = input.description?.trim() ? input.description.trim() : null;
+    const maxItems = input.mode === 'button' ? 5 : 25;
+    const roleIds = parseRoleIdsInput(input.rolesRaw, maxItems);
+
+    const roles: SelfRoleItem[] = [];
+    for (const roleId of roleIds) {
+      const checked = await this.gateway.ensureManageableRole(input.guildId, roleId);
+      roles.push({ roleId: checked.roleId, label: checked.name.slice(0, 80) });
+    }
+
+    return {
+      title,
+      description,
+      mode: input.mode,
+      roles,
+    };
+  }
+
+  async saveSelfRolePanel(panel: SelfRolePanel): Promise<void> {
+    await this.selfRoleRepo.savePanel(panel);
+  }
+
+  async toggleSelfRole(
+    guildId: string,
+    userId: string,
+    messageId: string,
+    roleIds: string[],
+  ): Promise<Array<{ roleId: string; action: 'added' | 'removed' }>> {
+    const panel = await this.selfRoleRepo.getPanelByMessageId(messageId);
+    if (!panel || panel.guildId !== guildId) {
+      throw new NotFoundError('Panel self-role ini sudah tidak terdaftar.');
+    }
+
+    const allowedIds = new Set(panel.roles.map((item) => item.roleId));
+    const results: Array<{ roleId: string; action: 'added' | 'removed' }> = [];
+
+    for (const roleId of roleIds) {
+      if (!allowedIds.has(roleId)) continue;
+      const action = await this.gateway.toggleRole(
+        guildId,
+        userId,
+        roleId,
+        'Self-role panel toggle',
+      );
+      results.push({ roleId, action });
+    }
+
+    if (results.length === 0) {
+      throw new NotFoundError('Role yang dipilih tidak ada di panel ini.');
+    }
+
+    return results;
+  }
+}

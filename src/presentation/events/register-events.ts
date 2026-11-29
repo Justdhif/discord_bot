@@ -1,0 +1,239 @@
+import {
+  type ButtonInteraction,
+  type Client,
+  Events,
+  type Interaction,
+  type MessageCreateOptions,
+  type MessagePayload,
+  MessageFlags,
+  type StringSelectMenuInteraction,
+} from 'discord.js';
+import type { InviteCache } from '../../infrastructure/discord/invite-cache.js';
+import { COMMAND_MAP } from '../commands/command-registry.js';
+import type { AppUseCases } from '../commands/command-types.js';
+import {
+  SELF_ROLE_BUTTON_PREFIX,
+  SELF_ROLE_SELECT_ID,
+} from '../formatters/admin.formatter.js';
+import {
+  formatErrorEmbed,
+  formatSuccessEmbed,
+} from '../formatters/common.formatter.js';
+import {
+  formatLeaveMessage,
+  formatWelcomeMessage,
+  VERIFY_BUTTON_ID,
+} from '../formatters/member.formatter.js';
+import { formatLevelUpMessage } from '../formatters/progression.formatter.js';
+
+async function sendTextChannelEmbed(
+  client: Client,
+  channelId: string | null,
+  payload: string | MessagePayload | MessageCreateOptions,
+): Promise<void> {
+  if (!channelId) return;
+  const channel = client.channels.cache.get(channelId) ??
+    (await client.channels.fetch(channelId).catch(() => null));
+  if (!channel || !channel.isSendable()) return;
+  await channel.send(payload).catch(() => undefined);
+}
+
+async function handleVerifyButton(
+  interaction: ButtonInteraction,
+  useCases: AppUseCases,
+): Promise<void> {
+  if (!interaction.guildId) return;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const result = await useCases.verifyMember.verify(interaction.guildId, interaction.user.id);
+  const message =
+    result.status === 'verified'
+      ? `Akun Anda telah terverifikasi dan role <@&${result.roleId}> berhasil dipasang.`
+      : `Akun Anda sudah terverifikasi sebelumnya (<@&${result.roleId}>).`;
+
+  await interaction.editReply({
+    embeds: [formatSuccessEmbed('Verification Complete', message)],
+  });
+}
+
+async function handleSelfRoleToggle(
+  interaction: ButtonInteraction | StringSelectMenuInteraction,
+  roleIds: string[],
+  useCases: AppUseCases,
+): Promise<void> {
+  if (!interaction.guildId) return;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const results = await useCases.manageRoles.toggleSelfRole(
+    interaction.guildId,
+    interaction.user.id,
+    interaction.message.id,
+    roleIds,
+  );
+
+  const lines = results.map((item) =>
+    item.action === 'added'
+      ? `**Diambil:** <@&${item.roleId}>`
+      : `**Dilepas:** <@&${item.roleId}>`,
+  );
+
+  await interaction.editReply({
+    embeds: [formatSuccessEmbed('Roles Updated', lines.join('\n'))],
+  });
+}
+
+async function replyInteractionError(
+  interaction: Interaction,
+  error: unknown,
+): Promise<void> {
+  if (!interaction.isRepliable()) return;
+  const embed = formatErrorEmbed(error);
+  if (interaction.deferred || interaction.replied) {
+    await interaction.editReply({ embeds: [embed] }).catch(() => undefined);
+    return;
+  }
+  await interaction
+    .reply({ embeds: [embed], flags: MessageFlags.Ephemeral })
+    .catch(() => undefined);
+}
+
+export function registerEvents(
+  client: Client,
+  useCases: AppUseCases,
+  inviteCache: InviteCache,
+): void {
+  client.once(Events.ClientReady, async (readyClient) => {
+    try {
+      await useCases.manageBotProfile.restorePresence();
+    } catch (error) {
+      console.error('Failed to restore bot presence:', error);
+    }
+
+    for (const guild of readyClient.guilds.cache.values()) {
+      await inviteCache.syncGuild(guild);
+    }
+    console.log(`Ready as ${readyClient.user.tag} across ${readyClient.guilds.cache.size} guild(s).`);
+  });
+
+  client.on(Events.GuildCreate, async (guild) => {
+    await inviteCache.syncGuild(guild);
+  });
+
+  client.on(Events.InviteCreate, (invite) => {
+    inviteCache.trackCreate(invite);
+  });
+
+  client.on(Events.InviteDelete, (invite) => {
+    inviteCache.trackDelete(invite);
+  });
+
+  client.on(Events.GuildMemberAdd, async (member) => {
+    try {
+      const inviteMatch = member.user.bot
+        ? { inviterId: null, inviteCode: null }
+        : await inviteCache.resolveUsedInvite(member.guild);
+
+      const joinResult = await useCases.handleMemberEvents.handleJoin({
+        guildId: member.guild.id,
+        guildName: member.guild.name,
+        memberCount: member.guild.memberCount,
+        memberId: member.id,
+        username: member.user.username,
+        displayName: member.displayName,
+        avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
+        isBot: member.user.bot,
+        inviterId: inviteMatch.inviterId,
+        inviteCode: inviteMatch.inviteCode,
+        joinedAtMs: Date.now(),
+      });
+
+      if (joinResult.welcomeChannelId) {
+        await sendTextChannelEmbed(
+          client,
+          joinResult.welcomeChannelId,
+          formatWelcomeMessage(member, joinResult),
+        );
+      }
+    } catch (error) {
+      console.error('GuildMemberAdd handler error:', error);
+    }
+  });
+
+  client.on(Events.GuildMemberRemove, async (member) => {
+    try {
+      const avatarUrl = member.user.displayAvatarURL({ extension: 'png', size: 256 });
+      const leaveResult = await useCases.handleMemberEvents.handleLeave({
+        guildId: member.guild.id,
+        guildName: member.guild.name,
+        memberCount: member.guild.memberCount,
+        memberId: member.id,
+        username: member.user.username,
+        displayName: member.displayName ?? member.user.username,
+        avatarUrl,
+        isBot: member.user.bot,
+      });
+
+      if (leaveResult.leftChannelId) {
+        await sendTextChannelEmbed(
+          client,
+          leaveResult.leftChannelId,
+          formatLeaveMessage(
+            member.user.tag,
+            avatarUrl,
+            member.guild.name,
+            member.guild.memberCount,
+            leaveResult,
+          ),
+        );
+      }
+    } catch (error) {
+      console.error('GuildMemberRemove handler error:', error);
+    }
+  });
+
+  client.on(Events.MessageCreate, async (message) => {
+    if (message.author.bot || !message.guildId) return;
+    try {
+      const activity = await useCases.levelMember.recordMessage(message.guildId, message.author.id);
+      if (!activity.leveledUp) return;
+
+      const targetChannelId = activity.levelUpChannelId ?? message.channelId;
+      await sendTextChannelEmbed(
+        client,
+        targetChannelId,
+        formatLevelUpMessage(message.author.id, activity.newLevel, activity.totalXp),
+      );
+    } catch (error) {
+      console.error('MessageCreate leveling error:', error);
+    }
+  });
+
+  client.on(Events.InteractionCreate, async (interaction) => {
+    try {
+      if (interaction.isChatInputCommand()) {
+        const command = COMMAND_MAP.get(interaction.commandName);
+        if (!command) return;
+        await command.execute(interaction, useCases);
+        return;
+      }
+
+      if (interaction.isButton()) {
+        if (interaction.customId === VERIFY_BUTTON_ID) {
+          await handleVerifyButton(interaction, useCases);
+          return;
+        }
+        if (interaction.customId.startsWith(SELF_ROLE_BUTTON_PREFIX)) {
+          const roleId = interaction.customId.slice(SELF_ROLE_BUTTON_PREFIX.length);
+          await handleSelfRoleToggle(interaction, [roleId], useCases);
+          return;
+        }
+      }
+
+      if (interaction.isStringSelectMenu() && interaction.customId === SELF_ROLE_SELECT_ID) {
+        await handleSelfRoleToggle(interaction, interaction.values, useCases);
+      }
+    } catch (error) {
+      await replyInteractionError(interaction, error);
+    }
+  });
+}

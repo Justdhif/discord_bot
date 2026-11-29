@@ -1,0 +1,55 @@
+export interface GuildContextItem {
+  id: string;
+  name: string;
+}
+
+export interface GuildStructureContext {
+  guildName: string;
+  everyoneRoleId: string;
+  roles: GuildContextItem[];
+  categories: GuildContextItem[];
+}
+
+export interface PlannedPermissionOverwrite {
+  roleId: string;
+  allow: string[];
+  deny: string[];
+}
+
+export interface PlannedRole {
+  name: string;
+  permissions: string[];
+  colorHex: string | null;
+  hoist: boolean;
+  mentionable: boolean;
+  reasoning: string;
+}
+
+export interface PlannedCategoryChildChannel {
+  name: string;
+  kind: 'text' | 'voice' | 'announcement' | 'forum';
+  topic: string | null;
+  overwrites: PlannedPermissionOverwrite[];
+}
+
+export interface PlannedCategory {
+  name: string;
+  overwrites: PlannedPermissionOverwrite[];
+  channels: PlannedCategoryChildChannel[];
+  reasoning: string;
+}
+
+export interface PlannedChannel {
+  name: string;
+  kind: 'text' | 'voice' | 'announcement' | 'forum';
+  parentId: string | null;
+  topic: string | null;
+  overwrites: PlannedPermissionOverwrite[];
+  reasoning: string;
+}
+
+export interface StructurePlanner {
+  planRoles(prompt: string, context: GuildStructureContext): Promise<PlannedRole[]>;
+  planCategories(prompt: string, context: GuildStructureContext): Promise<PlannedCategory[]>;
+  planChannels(prompt: string, context: GuildStructureContext): Promise<PlannedChannel[]>;
+}

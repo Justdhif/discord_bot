@@ -1,0 +1,477 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { ManageChannelsUseCase } from '../src/application/use-cases/manage-channels.use-case.js';
+import { ManageRolesUseCase } from '../src/application/use-cases/manage-roles.use-case.js';
+import { sanitizePlannedOverwrites } from '../src/application/validation/permission-parser.js';
+import { ValidationError } from '../src/domain/errors/domain-error.js';
+import type { SelfRoleRepository } from '../src/domain/repositories/self-role.repository.js';
+import type {
+  CreateChannelInput,
+  CreateRoleInput,
+  DiscordGateway,
+} from '../src/domain/services/discord-gateway.js';
+import type { StructurePlanner } from '../src/domain/services/structure-planner.js';
+import { FallbackStructurePlanner } from '../src/infrastructure/ai/fallback-structure-planner.js';
+import { GeminiStructurePlanner } from '../src/infrastructure/ai/gemini-structure-planner.js';
+import { GroqStructurePlanner } from '../src/infrastructure/ai/groq-structure-planner.js';
+
+function createStubGateway(calls: {
+  roles: CreateRoleInput[];
+  channels: CreateChannelInput[];
+}): DiscordGateway {
+  return {
+    async createChannel(input) {
+      calls.channels.push(input);
+      return {
+        channelId: `ch-${calls.channels.length}`,
+        name: input.name,
+        kind: input.kind,
+        parentId: input.parentId,
+      };
+    },
+    async createRole(input) {
+      calls.roles.push(input);
+      return {
+        roleId: `role-${calls.roles.length}`,
+        name: input.name,
+        permissions: input.permissions,
+        colorHex: input.colorHex,
+      };
+    },
+    async assignRole() {
+      return true;
+    },
+    async removeRole() {
+      return true;
+    },
+    async toggleRole() {
+      return 'added';
+    },
+    async kickMember() {},
+    async ensureManageableRole(_g, roleId) {
+      return { roleId, name: 'Test' };
+    },
+    async getGuildCounts() {
+      return {
+        guildName: 'Guild',
+        totalMembers: 1,
+        humans: 1,
+        bots: 0,
+        onlineCount: 1,
+        roleCount: 1,
+        channelCount: 1,
+        boostCount: 0,
+        boostTier: 0,
+      };
+    },
+    async createStatsChannels() {
+      return {
+        categoryId: 'c1',
+        totalChannelId: 't1',
+        humansChannelId: 'h1',
+        botsChannelId: 'b1',
+      };
+    },
+    async updateStatsChannelName() {},
+    async getGuildStructureContext() {
+      return {
+        guildName: 'Test Guild',
+        everyoneRoleId: 'everyone-id',
+        roles: [
+          { id: 'everyone-id', name: '@everyone' },
+          { id: 'mod-id', name: 'Moderator' },
+        ],
+        categories: [{ id: 'cat-1', name: '◈ 𝗦𝗧𝗔𝗙𝗙' }],
+      };
+    },
+    async updateBotUsername(username) {
+      return { username };
+    },
+    async updateBotNickname(_guildId, nickname) {
+      return { nickname };
+    },
+    async updateBotAvatar() {
+      return { avatarUrl: 'https://cdn.discordapp.com/avatars/bot/hash.png' };
+    },
+    async updateBotBanner() {
+      return { bannerUrl: null };
+    },
+    async updateBotPresence(config) {
+      return config;
+    },
+  };
+}
+
+const dummySelfRoleRepo: SelfRoleRepository = {
+  async savePanel() {},
+  async getPanelByMessageId() {
+    return null;
+  },
+};
+
+describe('AI structure planner and prompt use cases', () => {
+  it('filters unknown role IDs from AI overwrites and validates flags', () => {
+    const validRoles = new Set(['everyone-id', 'mod-id']);
+    const result = sanitizePlannedOverwrites(
+      [
+        { roleId: 'unknown-role', allow: ['ViewChannel'], deny: [] },
+        { roleId: 'everyone-id', allow: [], deny: ['ViewChannel'] },
+        { roleId: 'mod-id', allow: ['ViewChannel', 'SendMessages'], deny: ['SendMessages'] },
+      ],
+      validRoles,
+    );
+
+    assert.equal(result.length, 2);
+    assert.equal(result[0]?.targetId, 'everyone-id');
+    assert.deepEqual(result[0]?.deny, ['ViewChannel']);
+    assert.deepEqual(result[1]?.allow, ['ViewChannel', 'SendMessages']);
+    assert.deepEqual(result[1]?.deny, []);
+  });
+
+  it('creates multiple aesthetic roles from one prompt', async () => {
+    const calls: { roles: CreateRoleInput[]; channels: CreateChannelInput[] } = {
+      roles: [],
+      channels: [],
+    };
+    const planner: StructurePlanner = {
+      async planRoles() {
+        return [
+          {
+            name: '◈ 𝗢𝘄𝗻𝗲𝗿',
+            permissions: ['Administrator'],
+            colorHex: '#F59E0B',
+            hoist: true,
+            mentionable: false,
+            reasoning: 'Role Owner dengan akses penuh Administrator.',
+          },
+          {
+            name: '✦ 𝗖𝗼-𝗢𝘄𝗻𝗲𝗿',
+            permissions: ['Administrator'],
+            colorHex: '#FB923C',
+            hoist: true,
+            mentionable: false,
+            reasoning: 'Role Co-Owner dengan akses penuh pendamping Owner.',
+          },
+        ];
+      },
+      async planCategories() {
+        throw new Error('unused');
+      },
+      async planChannels() {
+        throw new Error('unused');
+      },
+    };
+
+    const useCase = new ManageRolesUseCase(createStubGateway(calls), dummySelfRoleRepo, planner);
+    const outcome = await useCase.createRoles({
+      guildId: 'g1',
+      descriptionPrompt: 'tolong buatkan role untuk owner dan co owner dengan permission full akses',
+      name: null,
+      permissionsRaw: null,
+      colorRaw: null,
+      hoist: null,
+      mentionable: null,
+    });
+
+    assert.equal(outcome.roles.length, 2);
+    assert.equal(outcome.roles[0]?.name, '◈ 𝗢𝘄𝗻𝗲𝗿');
+    assert.equal(outcome.roles[1]?.name, '✦ 𝗖𝗼-𝗢𝘄𝗻𝗲𝗿');
+    assert.deepEqual(outcome.roles[0]?.permissions, ['Administrator']);
+    assert.deepEqual(outcome.roles[1]?.permissions, ['Administrator']);
+  });
+
+  it('creates a channel from AI prompt matching existing category', async () => {
+    const calls: { roles: CreateRoleInput[]; channels: CreateChannelInput[] } = {
+      roles: [],
+      channels: [],
+    };
+    const planner: StructurePlanner = {
+      async planRoles() {
+        throw new Error('unused');
+      },
+      async planCategories() {
+        throw new Error('unused');
+      },
+      async planChannels() {
+        return [
+          {
+            name: '◈・staff-lounge',
+            kind: 'text',
+            parentId: 'cat-1',
+            topic: 'Ruang koordinasi staff',
+            overwrites: [
+              { roleId: 'everyone-id', allow: [], deny: ['ViewChannel'] },
+              { roleId: 'mod-id', allow: ['ViewChannel', 'SendMessages'], deny: [] },
+            ],
+            reasoning: 'Channel text private di category Staff.',
+          },
+        ];
+      },
+    };
+
+    const useCase = new ManageChannelsUseCase(createStubGateway(calls), planner);
+    const outcome = await useCase.create({
+      guildId: 'g1',
+      everyoneRoleId: 'everyone-id',
+      descriptionPrompt: 'buatkan channel text khusus moderator di category staff',
+      name: null,
+      kind: null,
+      isCategory: false,
+      parentId: null,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+
+    assert.equal(outcome.channels[0]?.parentId, 'cat-1');
+    assert.equal(calls.channels[0]?.overwrites.length, 2);
+
+    const noCategoryOutcome = await useCase.create({
+      guildId: 'g1',
+      everyoneRoleId: 'everyone-id',
+      descriptionPrompt: 'tolong buatkan channel text untuk pengumuman server',
+      name: null,
+      kind: null,
+      isCategory: false,
+      parentId: null,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+
+    assert.equal(noCategoryOutcome.channels[0]?.parentId, null);
+  });
+
+  it('creates category with child channels only when prompt mentions channel keywords', async () => {
+    const calls: { roles: CreateRoleInput[]; channels: CreateChannelInput[] } = {
+      roles: [],
+      channels: [],
+    };
+    const planner: StructurePlanner = {
+      async planRoles() {
+        throw new Error('unused');
+      },
+      async planCategories() {
+        return [
+          {
+            name: '◈ 𝗖𝗔𝗧𝗘𝗚𝗢𝗥𝗬 𝗕',
+            overwrites: [{ roleId: 'everyone-id', allow: ['ViewChannel'], deny: [] }],
+            channels: [
+              { name: '◈・channel-a', kind: 'text', topic: null, overwrites: [] },
+              { name: '◈・channel-b', kind: 'text', topic: null, overwrites: [] },
+              { name: '🔊 Voice C', kind: 'voice', topic: null, overwrites: [] },
+            ],
+            reasoning: 'Category B beserta channel A, B, dan Voice C.',
+          },
+        ];
+      },
+      async planChannels() {
+        throw new Error('unused');
+      },
+    };
+
+    const useCase = new ManageChannelsUseCase(createStubGateway(calls), planner);
+    const withChannels = await useCase.create({
+      guildId: 'g1',
+      everyoneRoleId: 'everyone-id',
+      descriptionPrompt: 'tolong buatkan category B dengan berisikan channel A, B, dan voice C',
+      name: null,
+      kind: 'category',
+      isCategory: true,
+      parentId: null,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+
+    assert.equal(withChannels.channels.length, 4);
+    assert.equal(withChannels.channels[0]?.kind, 'category');
+    assert.equal(withChannels.channels[1]?.parentId, withChannels.channels[0]?.channelId);
+    assert.equal(withChannels.channels[3]?.kind, 'voice');
+    assert.equal(withChannels.channels[3]?.parentId, withChannels.channels[0]?.channelId);
+
+    const categoryOnly = await useCase.create({
+      guildId: 'g1',
+      everyoneRoleId: 'everyone-id',
+      descriptionPrompt: 'tolong buatkan category private untuk admin',
+      name: null,
+      kind: 'category',
+      isCategory: true,
+      parentId: null,
+      topic: null,
+      preset: null,
+      targetRoleId: null,
+      allowRaw: null,
+      denyRaw: null,
+    });
+
+    assert.equal(categoryOnly.channels.length, 1);
+    assert.equal(categoryOnly.channels[0]?.kind, 'category');
+  });
+
+  it('parses both array and items-wrapped Groq JSON and rejects empty/missing names', async () => {
+    const noKeyPlanner = new GroqStructurePlanner(null);
+    await assert.rejects(
+      () =>
+        noKeyPlanner.planRoles('buat role owner', {
+          guildName: 'G',
+          everyoneRoleId: 'e1',
+          roles: [],
+          categories: [],
+        }),
+      (err) => err instanceof ValidationError,
+    );
+
+    const arrayFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify([
+                  {
+                    name: '◈ 𝗢𝘄𝗻𝗲𝗿',
+                    permissions: ['ADMINISTRATOR'],
+                    colorHex: '#F59E0B',
+                    hoist: true,
+                    mentionable: false,
+                    reasoning: 'Owner access.',
+                  },
+                  {
+                    name: '✦ 𝗖𝗼-𝗢𝘄𝗻𝗲𝗿',
+                    permissions: ['Administrator'],
+                    colorHex: '#FB923C',
+                    hoist: true,
+                    mentionable: false,
+                    reasoning: 'Co-Owner access.',
+                  },
+                ]),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+
+    const planner = new GroqStructurePlanner('gsk_test', 'openai/gpt-oss-120b', arrayFetch);
+    const planned = await planner.planRoles('owner dan co owner', {
+      guildName: 'G',
+      everyoneRoleId: 'e1',
+      roles: [],
+      categories: [],
+    });
+
+    assert.equal(planned.length, 2);
+    assert.equal(planned[0]?.name, '◈ 𝗢𝘄𝗻𝗲𝗿');
+    assert.equal(planned[1]?.name, '✦ 𝗖𝗼-𝗢𝘄𝗻𝗲𝗿');
+  });
+
+  it('falls back to another available model when primary Groq model is blocked', async () => {
+    const calledModels: string[] = [];
+    const mockFetch = (async (_url: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body)) as { model: string };
+      calledModels.push(payload.model);
+
+      if (calledModels.length === 1) {
+        return new Response(
+          JSON.stringify({ error: { message: 'Model is blocked for your organization.' } }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [
+                    {
+                      name: '◈ 𝗢𝘄𝗻𝗲𝗿',
+                      permissions: ['Administrator'],
+                      colorHex: '#F59E0B',
+                      hoist: true,
+                      mentionable: false,
+                      reasoning: 'Fallback success.',
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    const planner = new GroqStructurePlanner('gsk_test', 'llama-3.3-70b-versatile', mockFetch);
+    const planned = await planner.planRoles('role owner full akses', {
+      guildName: 'G',
+      everyoneRoleId: 'e1',
+      roles: [],
+      categories: [],
+    });
+
+    assert.deepEqual(calledModels, ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b']);
+    assert.equal(planned[0]?.name, '◈ 𝗢𝘄𝗻𝗲𝗿');
+  });
+
+  it('parses Gemini response and falls back from Groq failure to Gemini backup', async () => {
+    const groqFailFetch = (async () =>
+      new Response(
+        JSON.stringify({ error: { message: 'Groq rate limit reached' } }),
+        { status: 429, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+
+    const geminiOkFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      items: [
+                        {
+                          name: '◈ 𝗢𝘄𝗻𝗲𝗿',
+                          permissions: ['Administrator'],
+                          colorHex: '#F59E0B',
+                          hoist: true,
+                          mentionable: false,
+                          reasoning: 'Backup Gemini aktif.',
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+
+    const planner = new FallbackStructurePlanner([
+      new GroqStructurePlanner('gsk_test', 'openai/gpt-oss-120b', groqFailFetch),
+      new GeminiStructurePlanner('AIza_test', 'gemini-2.5-flash', geminiOkFetch),
+    ]);
+
+    const planned = await planner.planRoles('role owner', {
+      guildName: 'G',
+      everyoneRoleId: 'e1',
+      roles: [],
+      categories: [],
+    });
+
+    assert.equal(planned.length, 1);
+    assert.equal(planned[0]?.name, '◈ 𝗢𝘄𝗻𝗲𝗿');
+    assert.equal(planned[0]?.reasoning, 'Backup Gemini aktif.');
+  });
+});

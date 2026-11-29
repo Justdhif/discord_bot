@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>dcbot • Discord Interactions</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f17;
+        --card: #121826;
+        --border: #1e293b;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      }
+      main {
+        max-width: 460px;
+        margin: 24px;
+        padding: 28px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.25rem;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      code {
+        color: var(--accent);
+        background: rgba(56, 189, 248, 0.1);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>◈ dcbot • HTTP Interactions</h1>
+      <p>Netlify serverless endpoint siap menerima interaksi Discord pada jalur <code>/api/interactions</code>.</p>
+      <p>Pastikan <code>DISCORD_PUBLIC_KEY</code> dan environment variables lainnya sudah terpasang di Netlify Dashboard.</p>
+    </main>
+  </body>
+</html>

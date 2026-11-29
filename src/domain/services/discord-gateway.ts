@@ -1,0 +1,81 @@
+import type { BotPresenceConfig } from '../entities/bot-profile.js';
+import type { GuildStructureContext } from './structure-planner.js';
+
+export type ChannelKind = 'category' | 'text' | 'voice' | 'announcement' | 'forum';
+
+export interface PermissionOverwriteSpec {
+  targetId: string;
+  targetType: 'role' | 'member';
+  allow: string[];
+  deny: string[];
+}
+
+export interface CreateChannelInput {
+  guildId: string;
+  name: string;
+  kind: ChannelKind;
+  parentId: string | null;
+  topic: string | null;
+  overwrites: PermissionOverwriteSpec[];
+}
+
+export interface CreatedChannelResult {
+  channelId: string;
+  name: string;
+  kind: ChannelKind;
+  parentId: string | null;
+}
+
+export interface CreateRoleInput {
+  guildId: string;
+  name: string;
+  permissions: string[];
+  colorHex: number | null;
+  hoist: boolean;
+  mentionable: boolean;
+}
+
+export interface CreatedRoleResult {
+  roleId: string;
+  name: string;
+  permissions: string[];
+  colorHex: number | null;
+}
+
+export interface GuildCountsSnapshot {
+  guildName: string;
+  totalMembers: number;
+  humans: number;
+  bots: number;
+  onlineCount: number;
+  roleCount: number;
+  channelCount: number;
+  boostCount: number;
+  boostTier: number;
+}
+
+export interface CreatedStatsChannels {
+  categoryId: string;
+  totalChannelId: string;
+  humansChannelId: string;
+  botsChannelId: string;
+}
+
+export interface DiscordGateway {
+  createChannel(input: CreateChannelInput): Promise<CreatedChannelResult>;
+  createRole(input: CreateRoleInput): Promise<CreatedRoleResult>;
+  assignRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;
+  removeRole(guildId: string, userId: string, roleId: string, reason: string): Promise<boolean>;
+  toggleRole(guildId: string, userId: string, roleId: string, reason: string): Promise<'added' | 'removed'>;
+  kickMember(guildId: string, actorId: string, targetId: string, reason: string): Promise<void>;
+  ensureManageableRole(guildId: string, roleId: string): Promise<{ roleId: string; name: string }>;
+  getGuildCounts(guildId: string): Promise<GuildCountsSnapshot>;
+  createStatsChannels(guildId: string, counts: GuildCountsSnapshot): Promise<CreatedStatsChannels>;
+  updateStatsChannelName(guildId: string, channelId: string, name: string): Promise<void>;
+  getGuildStructureContext(guildId: string): Promise<GuildStructureContext>;
+  updateBotUsername(username: string): Promise<{ username: string }>;
+  updateBotNickname(guildId: string, nickname: string | null): Promise<{ nickname: string | null }>;
+  updateBotAvatar(imageData: Uint8Array | null): Promise<{ avatarUrl: string }>;
+  updateBotBanner(imageData: Uint8Array | null): Promise<{ bannerUrl: string | null }>;
+  updateBotPresence(config: BotPresenceConfig): Promise<BotPresenceConfig>;
+}

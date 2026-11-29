@@ -1,0 +1,116 @@
+import {
+  type APIInteraction,
+  REST,
+} from 'discord.js';
+import type { Pool } from 'pg';
+import { ConfigureGuildUseCase } from '../../src/application/use-cases/configure-guild.use-case.js';
+import { HandleMemberEventsUseCase } from '../../src/application/use-cases/handle-member-events.use-case.js';
+import { LevelMemberUseCase } from '../../src/application/use-cases/level-member.use-case.js';
+import { ManageBotProfileUseCase } from '../../src/application/use-cases/manage-bot-profile.use-case.js';
+import { ManageChannelsUseCase } from '../../src/application/use-cases/manage-channels.use-case.js';
+import { ManageInvitesUseCase } from '../../src/application/use-cases/manage-invites.use-case.js';
+import { ManageRolesUseCase } from '../../src/application/use-cases/manage-roles.use-case.js';
+import { ModerateMemberUseCase } from '../../src/application/use-cases/moderate-member.use-case.js';
+import { VerifyMemberUseCase } from '../../src/application/use-cases/verify-member.use-case.js';
+import type { BannerRenderer } from '../../src/domain/services/banner-renderer.js';
+import { FallbackStructurePlanner } from '../../src/infrastructure/ai/fallback-structure-planner.js';
+import { GeminiStructurePlanner } from '../../src/infrastructure/ai/gemini-structure-planner.js';
+import { GroqStructurePlanner } from '../../src/infrastructure/ai/groq-structure-planner.js';
+import { loadEnvConfig } from '../../src/infrastructure/config/env.js';
+import { DiscordRestGateway } from '../../src/infrastructure/discord/discord-rest-gateway.js';
+import { PgBotPresenceRepository } from '../../src/infrastructure/persistence/pg-bot-presence.repository.js';
+import {
+  createPgPool,
+  ensurePgSchema,
+} from '../../src/infrastructure/persistence/pg-database.js';
+import { PgGuildConfigRepository } from '../../src/infrastructure/persistence/pg-guild-config.repository.js';
+import { PgInviteRepository } from '../../src/infrastructure/persistence/pg-invite.repository.js';
+import { PgLevelingRepository } from '../../src/infrastructure/persistence/pg-leveling.repository.js';
+import { PgSelfRoleRepository } from '../../src/infrastructure/persistence/pg-self-role.repository.js';
+import type { AppUseCases } from '../../src/presentation/commands/command-types.js';
+import {
+  executeHttpInteraction,
+  patchInteractionOriginalMessage,
+} from '../../src/presentation/http/discord-http-interactions.js';
+import { verifyInternalPayload } from '../../src/presentation/http/discord-signature.js';
+
+let cachedPool: Pool | null = null;
+let cachedSchemaPromise: Promise<void> | null = null;
+
+// Serverless HTTP mode does not listen to Gateway join/leave events, so omit native canvas dependency from bundle.
+const unusedBannerRenderer: BannerRenderer = {
+  async renderMemberBanner() {
+    throw new Error('Banner rendering is only available in Gateway worker runtime.');
+  },
+};
+
+function getWarmPool(databaseUrl: string): Promise<Pool> {
+  if (!cachedPool) {
+    cachedPool = createPgPool(databaseUrl, 3);
+  }
+  if (!cachedSchemaPromise) {
+    cachedSchemaPromise = ensurePgSchema(cachedPool).catch((error) => {
+      cachedSchemaPromise = null;
+      throw error;
+    });
+  }
+  return cachedSchemaPromise.then(() => cachedPool as Pool);
+}
+
+export default async function handler(req: Request): Promise<Response> {
+  if (req.method !== 'POST') {
+    return Response.json({ error: 'Method Not Allowed' }, { status: 405 });
+  }
+
+  const env = loadEnvConfig();
+  const rawBody = await req.text();
+  const internalTimestamp = req.headers.get('x-internal-timestamp');
+  const internalSignature = req.headers.get('x-internal-signature');
+
+  if (!verifyInternalPayload(internalTimestamp, internalSignature, rawBody, env.discordToken)) {
+    return Response.json({ error: 'Unauthorized worker trigger' }, { status: 401 });
+  }
+
+  const interaction = JSON.parse(rawBody) as APIInteraction;
+  const pool = await getWarmPool(env.databaseUrl);
+  const rest = new REST({ version: '10' }).setToken(env.discordToken);
+  const gateway = new DiscordRestGateway(rest, env.discordClientId);
+
+  const configRepo = new PgGuildConfigRepository(pool);
+  const levelingRepo = new PgLevelingRepository(pool);
+  const inviteRepo = new PgInviteRepository(pool);
+  const selfRoleRepo = new PgSelfRoleRepository(pool);
+  const botPresenceRepo = new PgBotPresenceRepository(pool);
+
+  const structurePlanner = new FallbackStructurePlanner([
+    new GroqStructurePlanner(env.groqApiKey, env.groqModel),
+    new GeminiStructurePlanner(env.geminiApiKey, env.geminiModel),
+  ]);
+
+  const useCases: AppUseCases = {
+    configureGuild: new ConfigureGuildUseCase(configRepo, gateway),
+    handleMemberEvents: new HandleMemberEventsUseCase(
+      configRepo,
+      inviteRepo,
+      gateway,
+      unusedBannerRenderer,
+    ),
+    levelMember: new LevelMemberUseCase(levelingRepo, configRepo),
+    manageInvites: new ManageInvitesUseCase(inviteRepo),
+    verifyMember: new VerifyMemberUseCase(configRepo, gateway),
+    manageRoles: new ManageRolesUseCase(gateway, selfRoleRepo, structurePlanner),
+    manageChannels: new ManageChannelsUseCase(gateway, structurePlanner),
+    moderateMember: new ModerateMemberUseCase(gateway),
+    manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
+  };
+
+  const payload = await executeHttpInteraction(interaction, { rest, useCases });
+  await patchInteractionOriginalMessage(
+    rest,
+    interaction.application_id,
+    interaction.token,
+    payload,
+  );
+
+  return Response.json({ ok: true });
+}

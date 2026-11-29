@@ -1,0 +1,93 @@
+import { Client, GatewayIntentBits } from 'discord.js';
+import { ConfigureGuildUseCase } from './application/use-cases/configure-guild.use-case.js';
+import { HandleMemberEventsUseCase } from './application/use-cases/handle-member-events.use-case.js';
+import { LevelMemberUseCase } from './application/use-cases/level-member.use-case.js';
+import { ManageBotProfileUseCase } from './application/use-cases/manage-bot-profile.use-case.js';
+import { ManageChannelsUseCase } from './application/use-cases/manage-channels.use-case.js';
+import { ManageInvitesUseCase } from './application/use-cases/manage-invites.use-case.js';
+import { ManageRolesUseCase } from './application/use-cases/manage-roles.use-case.js';
+import { ModerateMemberUseCase } from './application/use-cases/moderate-member.use-case.js';
+import { VerifyMemberUseCase } from './application/use-cases/verify-member.use-case.js';
+import { FallbackStructurePlanner } from './infrastructure/ai/fallback-structure-planner.js';
+import { GeminiStructurePlanner } from './infrastructure/ai/gemini-structure-planner.js';
+import { GroqStructurePlanner } from './infrastructure/ai/groq-structure-planner.js';
+import { loadEnvConfig } from './infrastructure/config/env.js';
+import { DiscordGuildGateway } from './infrastructure/discord/discord-guild-gateway.js';
+import { InviteCache } from './infrastructure/discord/invite-cache.js';
+import { CanvasBannerRenderer } from './infrastructure/media/canvas-banner-renderer.js';
+import { PgBotPresenceRepository } from './infrastructure/persistence/pg-bot-presence.repository.js';
+import {
+  createPgPool,
+  ensurePgSchema,
+} from './infrastructure/persistence/pg-database.js';
+import { PgGuildConfigRepository } from './infrastructure/persistence/pg-guild-config.repository.js';
+import { PgInviteRepository } from './infrastructure/persistence/pg-invite.repository.js';
+import { PgLevelingRepository } from './infrastructure/persistence/pg-leveling.repository.js';
+import { PgSelfRoleRepository } from './infrastructure/persistence/pg-self-role.repository.js';
+import { registerSlashCommands } from './presentation/commands/command-registry.js';
+import type { AppUseCases } from './presentation/commands/command-types.js';
+import { registerEvents } from './presentation/events/register-events.js';
+
+async function bootstrap(): Promise<void> {
+  const env = loadEnvConfig();
+  const pool = createPgPool(env.databaseUrl);
+  await ensurePgSchema(pool);
+
+  const client = new Client({
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMembers,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.GuildInvites,
+    ],
+  });
+
+  const configRepo = new PgGuildConfigRepository(pool);
+  const levelingRepo = new PgLevelingRepository(pool);
+  const inviteRepo = new PgInviteRepository(pool);
+  const selfRoleRepo = new PgSelfRoleRepository(pool);
+  const botPresenceRepo = new PgBotPresenceRepository(pool);
+
+  const gateway = new DiscordGuildGateway(client);
+  const inviteCache = new InviteCache();
+  const structurePlanner = new FallbackStructurePlanner([
+    new GroqStructurePlanner(env.groqApiKey, env.groqModel),
+    new GeminiStructurePlanner(env.geminiApiKey, env.geminiModel),
+  ]);
+  const bannerRenderer = new CanvasBannerRenderer();
+
+  const useCases: AppUseCases = {
+    configureGuild: new ConfigureGuildUseCase(configRepo, gateway),
+    handleMemberEvents: new HandleMemberEventsUseCase(
+      configRepo,
+      inviteRepo,
+      gateway,
+      bannerRenderer,
+    ),
+    levelMember: new LevelMemberUseCase(levelingRepo, configRepo),
+    manageInvites: new ManageInvitesUseCase(inviteRepo),
+    verifyMember: new VerifyMemberUseCase(configRepo, gateway),
+    manageRoles: new ManageRolesUseCase(gateway, selfRoleRepo, structurePlanner),
+    manageChannels: new ManageChannelsUseCase(gateway, structurePlanner),
+    moderateMember: new ModerateMemberUseCase(gateway),
+    manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
+  };
+
+  registerEvents(client, useCases, inviteCache);
+  await registerSlashCommands(env.discordToken, env.discordClientId, env.discordGuildId);
+  await client.login(env.discordToken);
+
+  const shutdown = async () => {
+    client.destroy();
+    await pool.end();
+    process.exit(0);
+  };
+
+  process.once('SIGINT', () => void shutdown());
+  process.once('SIGTERM', () => void shutdown());
+}
+
+bootstrap().catch((error) => {
+  console.error('Fatal startup error:', error);
+  process.exit(1);
+});

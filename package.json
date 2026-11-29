@@ -1,0 +1,24 @@
+{
+  "name": "dcbot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node --env-file=.env dist/src/main.js",
+    "dev": "tsc && node --env-file=.env dist/src/main.js",
+    "commands:sync": "tsc && node --env-file=.env dist/src/presentation/commands/sync-commands.js",
+    "test": "tsc && node --test dist/tests/*.test.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "discord.js": "^14.25.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.8.2"
+  }
+}

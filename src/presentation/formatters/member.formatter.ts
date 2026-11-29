@@ -1,0 +1,131 @@
+import {
+  ActionRowBuilder,
+  AttachmentBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  type EmbedBuilder,
+  type GuildMember,
+  type MessageCreateOptions,
+} from 'discord.js';
+import type {
+  MemberJoinResult,
+  MemberLeaveResult,
+} from '../../application/use-cases/handle-member-events.use-case.js';
+import {
+  badge,
+  createThemeEmbed,
+  GLYPHS,
+  subtext,
+} from '../theme/bot-theme.js';
+
+export const VERIFY_BUTTON_ID = 'verify:member';
+
+export function formatWelcomeMessage(
+  member: GuildMember,
+  joinResult: MemberJoinResult,
+): MessageCreateOptions {
+  const lines = [
+    `${badge('arrival')} Selamat datang di **${member.guild.name}**, <@${member.id}>.`,
+    '',
+    `${GLYPHS.pointer} **Member:** \`#${member.guild.memberCount}\``,
+    `${GLYPHS.branch} **Akun Dibuat:** <t:${Math.floor(member.user.createdTimestamp / 1000)}:R>`,
+  ];
+
+  if (joinResult.inviterId) {
+    const inviteMeta = joinResult.inviterTotalInvites !== null
+      ? `(\`${joinResult.inviterTotalInvites}\` total invites)`
+      : '';
+    lines.push(`${GLYPHS.branch} **Diundang Oleh:** <@${joinResult.inviterId}> ${inviteMeta}`.trim());
+  }
+
+  lines.push('', subtext('Semoga betah dan jangan lupa cek peraturan server.'));
+
+  const embed = createThemeEmbed('surface', 'Member Joined', GLYPHS.spark)
+    .setDescription(lines.join('\n'));
+
+  const files: AttachmentBuilder[] = [];
+  if (joinResult.bannerPng) {
+    files.push(new AttachmentBuilder(Buffer.from(joinResult.bannerPng), { name: 'welcome-banner.png' }));
+    embed.setImage('attachment://welcome-banner.png');
+  } else {
+    embed.setThumbnail(member.user.displayAvatarURL({ size: 256 }));
+  }
+
+  return {
+    content: `<@${member.id}>`,
+    embeds: [embed],
+    files,
+  };
+}
+
+export function formatLeaveMessage(
+  memberTag: string,
+  avatarUrl: string,
+  guildName: string,
+  memberCount: number,
+  leaveResult: MemberLeaveResult,
+): MessageCreateOptions {
+  const lines = [
+    `${badge('departure')} **${memberTag}** baru saja meninggalkan **${guildName}**.`,
+    '',
+    `${GLYPHS.pointer} **Sisa Member:** \`${memberCount}\``,
+  ];
+
+  if (leaveResult.inviterId) {
+    lines.push(`${GLYPHS.branch} **Diundang Oleh:** <@${leaveResult.inviterId}>`);
+  }
+
+  lines.push('', subtext('Terima kasih sudah sempat singgah bersama kami.'));
+
+  const embed = createThemeEmbed('warning', 'Member Left', GLYPHS.anchor)
+    .setDescription(lines.join('\n'));
+
+  const files: AttachmentBuilder[] = [];
+  if (leaveResult.bannerPng) {
+    files.push(new AttachmentBuilder(Buffer.from(leaveResult.bannerPng), { name: 'left-banner.png' }));
+    embed.setImage('attachment://left-banner.png');
+  } else {
+    embed.setThumbnail(avatarUrl);
+  }
+
+  return {
+    embeds: [embed],
+    files,
+  };
+}
+
+export function formatVerifyPanelMessage(
+  guildName: string,
+  roleId: string,
+  customTitle?: string | null,
+  customDescription?: string | null,
+): {
+  embeds: [EmbedBuilder];
+  components: [ActionRowBuilder<ButtonBuilder>];
+} {
+  const title = customTitle?.trim() || 'Server Verification';
+  const body = customDescription?.trim() ||
+    'Klik tombol di bawah untuk memverifikasi akun dan membuka akses seluruh channel server.';
+
+  const embed = createThemeEmbed('info', title, GLYPHS.check).setDescription(
+    [
+      `${badge('gate')} **${guildName}**`,
+      '',
+      body,
+      '',
+      `${GLYPHS.branch} **Role Verifikasi:** <@&${roleId}>`,
+      '',
+      subtext('Verifikasi instan • Aman & otomatis'),
+    ].join('\n'),
+  );
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(VERIFY_BUTTON_ID)
+      .setLabel('Verify Account')
+      .setEmoji(GLYPHS.check)
+      .setStyle(ButtonStyle.Success),
+  );
+
+  return { embeds: [embed], components: [row] };
+}
