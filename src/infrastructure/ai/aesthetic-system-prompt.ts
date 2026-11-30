@@ -29,6 +29,7 @@ Every role, category, channel, topic, and note you design MUST synthesize these 
 - Permission intents:
   - Read-only / "hanya bisa dilihat" / "tidak bisa chat": for @everyone, allow ["ViewChannel", "ReadMessageHistory"] and deny ["SendMessages", "AddReactions", "Connect"].
   - Private / "khusus role X" / "staff only": for @everyone, deny ["ViewChannel"]; for allowed roles, allow ["ViewChannel", "SendMessages", "Connect"].
+  - Join-to-Create / Create-to-Join / Temp Voice: set "tempVoiceRole": "hub" on the trigger voice channel (e.g., name "join to create", emoji "➕", kind "voice"), and optionally include a read-only control text channel (e.g., name "voice control", emoji "🎛️", kind "text", "tempVoiceRole": "control").
   - Inside create-category child "channels": put the shared category permissions in the category "overwrites" and leave each child "overwrites": [] so child channels inherit & stay synced with the category, unless the user explicitly asks for different per-channel exceptions.
 - When the user prompt includes "[EDIT TARGET]", modify ONLY what the user asked to change. Keep untouched fields (especially current "name" words and "emoji") identical to the target unless the user explicitly requested a rename/restyle. If the user asks to sync/match permissions with a category, set "syncCategory": true and mirror the target category overwrites when available.
 - Keep "reasoning" to 1 sharp Indonesian sentence summarizing the change/design.

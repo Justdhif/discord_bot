@@ -9,6 +9,7 @@ import {
   PermissionFlagsBits,
   type REST,
 } from 'discord.js';
+import { ManageChannelsUseCase } from '../src/application/use-cases/manage-channels.use-case.js';
 import { ManageTempVoiceUseCase } from '../src/application/use-cases/manage-temp-voice.use-case.js';
 import type { TempVoiceConfig, TempVoiceRoom } from '../src/domain/entities/temp-voice.js';
 import {
@@ -21,6 +22,7 @@ import type {
   DiscordGateway,
   PermissionOverwriteSpec,
 } from '../src/domain/services/discord-gateway.js';
+import type { StructurePlanner } from '../src/domain/services/structure-planner.js';
 import type { AppUseCases } from '../src/presentation/commands/command-types.js';
 import {
   executeHttpInteraction,
@@ -117,10 +119,60 @@ function createTempVoiceHarness() {
     async moveVoiceMember(_guildId: string, userId: string, channelId: string | null) {
       voiceStates.set(userId, channelId);
     },
+    async getGuildStructureContext(guildId: string) {
+      return {
+        guildName: 'Test Guild',
+        everyoneRoleId: guildId,
+        roles: [],
+        categories: [...channels.values()]
+          .filter((ch) => ch.kind === 'category')
+          .map((ch) => ({ id: ch.channelId, name: ch.name, overwrites: [] })),
+      };
+    },
   } as unknown as DiscordGateway;
+
+  const planner: StructurePlanner = {
+    async planRoles() {
+      return [];
+    },
+    async planCategories() {
+      return [
+        {
+          name: 'Voice Hangout',
+          overwrites: [],
+          channels: [
+            {
+              name: 'join to create',
+              emoji: '➕',
+              kind: 'voice',
+              topic: null,
+              tempVoiceRole: 'hub',
+              overwrites: [],
+            },
+          ],
+          reasoning: 'Kategori voice hangout dengan Join-to-Create siap dipakai.',
+        },
+      ];
+    },
+    async planChannels(_prompt, context) {
+      return [
+        {
+          name: 'join to create',
+          emoji: '➕',
+          kind: 'voice',
+          parentId: context.categories[0]?.id ?? null,
+          topic: null,
+          tempVoiceRole: 'hub',
+          overwrites: [],
+          reasoning: 'Channel voice hub Join-to-Create beserta panel kontrol.',
+        },
+      ];
+    },
+  };
 
   return {
     useCase: new ManageTempVoiceUseCase(repo, gateway),
+    manageChannels: new ManageChannelsUseCase(gateway, planner),
     configs,
     rooms,
     channels,
@@ -366,7 +418,43 @@ describe('ManageTempVoiceUseCase & HTTP Voice Control', () => {
     } as unknown as APIInteraction;
 
     assert.equal(isEphemeralHttpInteraction(setupInteraction), true);
-    const setupRes = await executeHttpInteraction(setupInteraction, { rest, useCases });
+    const pickerRes = await executeHttpInteraction(setupInteraction, { rest, useCases });
+    assert.equal(pickerRes.embeds[0]?.title, heading(GLYPHS.anchor, 'Temp Voice Setup'));
+
+    const selectCatBtn = {
+      id: 'int-tv-sc',
+      token: 'tok-tv-sc',
+      version: 1,
+      type: InteractionType.MessageComponent,
+      guild_id: 'g1',
+      member: {
+        permissions: PermissionFlagsBits.ManageChannels.toString(),
+        user: { id: '100000000000000001', username: 'admin', discriminator: '0', avatar: null },
+      },
+      data: {
+        component_type: ComponentType.ChannelSelect,
+        custom_id: 'tv:sc:100000000000000001',
+        values: ['cat-custom'],
+      },
+    } as unknown as APIInteraction;
+    assert.equal(resolveInitialHttpAck(selectCatBtn).type, InteractionResponseType.DeferredMessageUpdate);
+    const fastPick = tryExecuteFastHttpInteraction(selectCatBtn, { allowedUserIds: new Set() });
+    assert.equal(fastPick?.type, InteractionResponseType.UpdateMessage);
+
+    const setupApplyBtn = {
+      id: 'int-tv-sg',
+      token: 'tok-tv-sg',
+      version: 1,
+      type: InteractionType.MessageComponent,
+      guild_id: 'g1',
+      member: {
+        permissions: PermissionFlagsBits.ManageChannels.toString(),
+        roles: [],
+        user: { id: '100000000000000001', username: 'admin', discriminator: '0', avatar: null },
+      },
+      data: { component_type: ComponentType.Button, custom_id: 'tv:sg:100000000000000001:cat-custom' },
+    } as unknown as APIInteraction;
+    const setupRes = await executeHttpInteraction(setupApplyBtn, { rest, useCases });
     assert.equal(setupRes.embeds[0]?.title, heading(GLYPHS.spark, 'Temp Voice Ready'));
 
     const roomId = (await useCase.handleMemberJoinedHub({
@@ -436,5 +524,102 @@ describe('ManageTempVoiceUseCase & HTTP Voice Control', () => {
     const limitRes = await executeHttpInteraction(limitModal, { rest, useCases });
     assert.equal(limitRes.embeds[0]?.title, heading(GLYPHS.spark, 'User Limit Updated'));
     assert.equal(channels.get(roomId)?.userLimit, 8);
+  });
+
+  it('creates Join-to-Create hub + control panel via AI /category and /channel into chosen category', async () => {
+    const { useCase, manageChannels, configs, channels } = createTempVoiceHarness();
+    const useCases = {
+      manageTempVoice: useCase,
+      manageChannels,
+      accessPolicy: { allowedUserIds: new Set<string>() },
+    } as unknown as AppUseCases;
+    const postedPanels: string[] = [];
+    const rest = {
+      async get() {
+        return { id: 'g1', name: 'Test Guild', icon: null };
+      },
+      async post(route: string) {
+        postedPanels.push(route);
+        return { id: `panel-${postedPanels.length}` };
+      },
+    } as unknown as REST;
+
+    const aiCategoryModal = {
+      id: 'int-ai-cat',
+      token: 'tok-ai-cat',
+      version: 1,
+      type: InteractionType.ModalSubmit,
+      guild_id: 'g1',
+      member: {
+        permissions: PermissionFlagsBits.ManageChannels.toString(),
+        roles: [],
+        user: { id: '100000000000000001', username: 'admin', discriminator: '0', avatar: null },
+      },
+      data: {
+        custom_id: 'm:cat:m:c',
+        components: [
+          {
+            type: ComponentType.Label,
+            component: {
+              type: ComponentType.TextInput,
+              custom_id: 'deskripsi',
+              value: 'buat kategori hangout dengan voice join to create',
+            },
+          },
+        ],
+      },
+    } as unknown as APIInteraction;
+
+    const catRes = await executeHttpInteraction(aiCategoryModal, { rest, useCases });
+    assert.equal(catRes.embeds[0]?.title, heading(GLYPHS.check, 'Channels Created'));
+    assert.equal(postedPanels.length, 1);
+    const savedCatCfg = configs.get('g1');
+    assert.ok(savedCatCfg?.hubChannelId);
+    assert.ok(savedCatCfg?.categoryId);
+    assert.ok(
+      [...channels.values()].some(
+        (ch) => ch.channelId === savedCatCfg.interfaceChannelId && ch.parentId === savedCatCfg.categoryId,
+      ),
+    );
+
+    const targetCategoryId = savedCatCfg.categoryId!;
+    const aiChannelModal = {
+      id: 'int-ai-ch',
+      token: 'tok-ai-ch',
+      version: 1,
+      type: InteractionType.ModalSubmit,
+      guild_id: 'g1',
+      member: {
+        permissions: PermissionFlagsBits.ManageChannels.toString(),
+        roles: [],
+        user: { id: '100000000000000001', username: 'admin', discriminator: '0', avatar: null },
+      },
+      data: {
+        custom_id: 'm:ch:m:c',
+        components: [
+          {
+            type: ComponentType.Label,
+            component: {
+              type: ComponentType.TextInput,
+              custom_id: 'deskripsi',
+              value: 'buatkan voice join to create di kategori ini',
+            },
+          },
+          {
+            type: ComponentType.Label,
+            component: {
+              type: ComponentType.ChannelSelect,
+              custom_id: 'category',
+              values: [targetCategoryId],
+            },
+          },
+        ],
+      },
+    } as unknown as APIInteraction;
+
+    const chRes = await executeHttpInteraction(aiChannelModal, { rest, useCases });
+    assert.equal(chRes.embeds[0]?.title, heading(GLYPHS.check, 'Channels Created'));
+    assert.equal(postedPanels.length, 2);
+    assert.equal(configs.get('g1')?.categoryId, targetCategoryId);
   });
 });

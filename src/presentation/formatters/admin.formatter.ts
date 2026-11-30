@@ -2,6 +2,8 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelSelectMenuBuilder,
+  ChannelType,
   type EmbedBuilder,
   RoleSelectMenuBuilder,
   StringSelectMenuBuilder,
@@ -641,6 +643,52 @@ export function formatTempVoiceControlMessage(
     new ButtonBuilder().setCustomId('tv:claim').setLabel('Claim').setEmoji('👑').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('tv:transfer').setLabel('Transfer').setEmoji('🔁').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('tv:info').setLabel('Info').setEmoji('ℹ️').setStyle(ButtonStyle.Secondary),
+  );
+
+  return { embeds: [embed], components: [row1, row2] };
+}
+
+export function formatTempVoiceSetupBuilderMessage(
+  guildName: string,
+  ownerId: string,
+  selectedCategoryId: string | null = null,
+): {
+  embeds: EmbedBuilder[];
+  components: Array<ActionRowBuilder<ChannelSelectMenuBuilder | ButtonBuilder>>;
+} {
+  const categoryLabel = selectedCategoryId
+    ? `<#${selectedCategoryId}>`
+    : '`Buat category TEMP VOICE baru`';
+
+  const embed = createThemeEmbed('info', 'Temp Voice Setup', GLYPHS.anchor).setDescription(
+    [
+      `${badge(guildName)} ${badge('join to create')}`,
+      '',
+      sectionLabel('target penempatan'),
+      `${GLYPHS.pointer} **Category:** ${categoryLabel}`,
+      `${GLYPHS.branch} Hub \`➕│join・to・create\` & panel kontrol akan dibuat di dalamnya.`,
+      '',
+      subtext('Pilih category di dropdown, atau klik tombol di bawah untuk langsung membuat category baru.'),
+    ].join('\n'),
+  );
+
+  const select = new ChannelSelectMenuBuilder()
+    .setCustomId(`tv:sc:${ownerId}`)
+    .setPlaceholder('Pilih category yang sudah ada (opsional)...')
+    .addChannelTypes(ChannelType.GuildCategory)
+    .setMinValues(0)
+    .setMaxValues(1);
+  if (selectedCategoryId) {
+    select.setDefaultChannels(selectedCategoryId);
+  }
+
+  const row1 = new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(select);
+  const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`tv:sg:${ownerId}:${selectedCategoryId ?? 'new'}`)
+      .setLabel(selectedCategoryId ? 'Pasang di Category Terpilih' : 'Buat Category Baru & Setup')
+      .setEmoji('🎛️')
+      .setStyle(ButtonStyle.Primary),
   );
 
   return { embeds: [embed], components: [row1, row2] };

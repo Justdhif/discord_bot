@@ -15,6 +15,7 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from 'discord.js';
+import type { TempVoiceCreateSetup } from '../../application/use-cases/manage-channels.use-case.js';
 import { sanitizeSingleEmoji } from '../../application/validation/channel-naming.js';
 import { assertCommandAllowed } from '../../application/validation/command-access.js';
 import type { ChannelPreset } from '../../application/validation/permission-parser.js';
@@ -727,7 +728,7 @@ export async function handleManageModalSubmit(params: {
   customId: string;
   data: ExtractedModalData;
   useCases: AppUseCases;
-}): Promise<{ embeds: EmbedBuilder[] }> {
+}): Promise<{ embeds: EmbedBuilder[]; tempVoiceSetup?: TempVoiceCreateSetup | null }> {
   const [, rawEntity, action, mode] = params.customId.split(':');
   if (action !== 'm') {
     throw new ValidationError('Form submit tidak dikenali.');
@@ -749,7 +750,7 @@ export async function handleManageModalSubmit(params: {
 
     if (mode === 'c') {
       const { allowRaw, denyRaw } = parseChannelExtras(text.perms ?? null);
-      const { channels, reasonings } = await params.useCases.manageChannels.create({
+      const { channels, reasonings, tempVoiceSetup } = await params.useCases.manageChannels.create({
         guildId: params.guildId,
         everyoneRoleId: params.everyoneRoleId,
         descriptionPrompt: text.deskripsi ?? null,
@@ -763,7 +764,7 @@ export async function handleManageModalSubmit(params: {
         allowRaw,
         denyRaw,
       });
-      return { embeds: [formatCreatedChannelsEmbed(channels, reasonings)] };
+      return { embeds: [formatCreatedChannelsEmbed(channels, reasonings)], tempVoiceSetup };
     }
 
     const categoryId = selects.target?.[0];
@@ -792,7 +793,7 @@ export async function handleManageModalSubmit(params: {
   if (entity === 'ch') {
     if (mode === 'c') {
       const { preset, allowRaw, denyRaw, topic } = parseChannelExtras(text.akses ?? null);
-      const { channels, reasonings } = await params.useCases.manageChannels.create({
+      const { channels, reasonings, tempVoiceSetup } = await params.useCases.manageChannels.create({
         guildId: params.guildId,
         everyoneRoleId: params.everyoneRoleId,
         descriptionPrompt: text.deskripsi ?? null,
@@ -806,7 +807,7 @@ export async function handleManageModalSubmit(params: {
         allowRaw,
         denyRaw,
       });
-      return { embeds: [formatCreatedChannelsEmbed(channels, reasonings)] };
+      return { embeds: [formatCreatedChannelsEmbed(channels, reasonings)], tempVoiceSetup };
     }
 
     const channelId = selects.target?.[0];

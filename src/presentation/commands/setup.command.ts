@@ -11,10 +11,11 @@ import type { ServerStatMetric } from '../../domain/services/discord-gateway.js'
 import {
   formatSetupStatusEmbed,
   formatStatsBuilderMessage,
-  formatTempVoiceControlMessage,
+  formatTempVoiceSetupBuilderMessage,
 } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
 import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
+import { publishGatewayTempVoicePanel } from '../helpers/temp-voice-handler.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
@@ -170,32 +171,41 @@ export const setupVoiceCommand: BotCommand = {
   toJSON: () => setupVoiceBuilder.toJSON(),
   async execute(interaction, useCases) {
     if (!interaction.guild || !interaction.guildId) return;
+
+    const category = interaction.options.getChannel('category');
+    const hubName = interaction.options.getString('hub_name');
+    const controlChannel = interaction.options.getChannel('control_channel');
+
+    if (!category && !hubName && !controlChannel) {
+      const panel = formatTempVoiceSetupBuilderMessage(
+        interaction.guild.name,
+        interaction.user.id,
+        null,
+      );
+      await interaction.reply({
+        embeds: panel.embeds,
+        components: panel.components,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const setupResult = await useCases.manageTempVoice.setupVoiceChannels({
       guildId: interaction.guildId,
       everyoneRoleId: interaction.guild.roles.everyone.id,
-      parentId: interaction.options.getChannel('category')?.id ?? null,
-      hubName: interaction.options.getString('hub_name'),
-      controlChannelId: interaction.options.getChannel('control_channel')?.id ?? null,
+      parentId: category?.id ?? null,
+      hubName,
+      controlChannelId: controlChannel?.id ?? null,
     });
 
-    const controlChannel = await interaction.guild.channels.fetch(setupResult.controlChannelId);
-    if (!controlChannel || !controlChannel.isSendable()) {
-      throw new ValidationError('Channel kontrol Temp Voice tidak mendukung pengiriman pesan.');
-    }
-
     const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
-    const panelMsg = await controlChannel.send(
-      formatTempVoiceControlMessage(interaction.guild.name, setupResult.hubChannelId, visuals),
-    );
-
-    await useCases.manageTempVoice.saveConfig({
-      guildId: interaction.guildId,
-      hubChannelId: setupResult.hubChannelId,
-      categoryId: setupResult.categoryId,
-      interfaceChannelId: setupResult.controlChannelId,
-      interfaceMessageId: panelMsg.id,
+    await publishGatewayTempVoicePanel({
+      guild: interaction.guild,
+      setup: setupResult,
+      visuals,
+      useCases,
     });
 
     await interaction.editReply({

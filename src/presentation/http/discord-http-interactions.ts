@@ -42,6 +42,7 @@ import {
   formatSetupStatusEmbed,
   formatStatsBuilderMessage,
   formatTempVoiceControlMessage,
+  formatTempVoiceSetupBuilderMessage,
   SELF_ROLE_BUTTON_PREFIX,
   SELF_ROLE_SELECT_ID,
   STATS_BUILDER_PREFIX,
@@ -70,10 +71,14 @@ import {
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
 import {
+  applyTempVoiceSetupCategorySelection,
   buildTempVoiceModal,
   handleTempVoiceComponent,
   handleTempVoiceModalSubmit,
   isTempVoiceModalTrigger,
+  isTempVoiceSetupApplyAction,
+  isTempVoiceSetupUpdateAction,
+  parseTempVoiceSetupApplyCustomId,
   TEMP_VOICE_PREFIX,
 } from '../helpers/temp-voice-handler.js';
 import {
@@ -95,7 +100,7 @@ function readGuildLabelFromMessage(interaction: APIInteraction): string {
   }
   if (
     interaction.type === InteractionType.MessageComponent &&
-    interaction.message.embeds?.[0]?.description
+    interaction.message?.embeds?.[0]?.description
   ) {
     const match = interaction.message.embeds[0].description.match(/^\[ ([^\]]+) \]/);
     if (match?.[1]) return match[1];
@@ -255,6 +260,35 @@ export function tryExecuteFastHttpInteraction(
 
     if (
       interaction.type === InteractionType.MessageComponent &&
+      isTempVoiceSetupUpdateAction(interaction.data?.custom_id ?? '')
+    ) {
+      const userId = interaction.member?.user.id ?? interaction.user?.id;
+      if (!interaction.guild_id || !userId) {
+        throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
+      }
+      const memberPerms = interaction.member?.permissions
+        ? BigInt(interaction.member.permissions)
+        : null;
+      const values = 'values' in interaction.data ? interaction.data.values : [];
+      const panel = applyTempVoiceSetupCategorySelection({
+        guildName: readGuildLabelFromMessage(interaction),
+        actorId: userId,
+        memberPermissionBits: memberPerms,
+        customId: interaction.data.custom_id,
+        values,
+        policy,
+      });
+      return {
+        type: InteractionResponseType.UpdateMessage,
+        data: {
+          embeds: panel.embeds.map((e) => e.toJSON()),
+          components: panel.components.map((c) => c.toJSON()),
+        },
+      };
+    }
+
+    if (
+      interaction.type === InteractionType.MessageComponent &&
       isStatsUpdateAction(interaction.data?.custom_id ?? '')
     ) {
       const userId = interaction.member?.user.id ?? interaction.user?.id;
@@ -319,7 +353,8 @@ export function resolveInitialHttpAck(interaction: APIInteraction): {
 } {
   if (
     interaction.type === InteractionType.MessageComponent &&
-    isStatsUpdateAction(interaction.data?.custom_id ?? '')
+    (isStatsUpdateAction(interaction.data?.custom_id ?? '') ||
+      isTempVoiceSetupUpdateAction(interaction.data?.custom_id ?? ''))
   ) {
     return { type: InteractionResponseType.DeferredMessageUpdate };
   }
@@ -419,7 +454,7 @@ async function fetchGuildSummary(
 async function fetchHttpPublicVisuals(
   rest: REST,
   guildId: string,
-  member: NonNullable<APIChatInputApplicationCommandInteraction['member']>,
+  member: { user: APIUser; roles?: readonly string[] },
   guildInfo: { name: string; iconUrl: string | null },
   gifUrl?: string | null,
 ): Promise<PublicEmbedVisuals> {
@@ -466,6 +501,40 @@ async function sendChannelPayload(
     },
   })) as { id: string };
   return sent;
+}
+
+async function publishHttpTempVoicePanel(params: {
+  runtime: HttpInteractionRuntime;
+  guildId: string;
+  guildInfo: { name: string; iconUrl: string | null };
+  member: { user: APIUser; roles?: readonly string[] } | undefined;
+  setup: {
+    categoryId: string | null;
+    hubChannelId: string;
+    controlChannelId: string;
+  };
+}): Promise<void> {
+  const visuals = params.member
+    ? await fetchHttpPublicVisuals(
+        params.runtime.rest,
+        params.guildId,
+        params.member,
+        params.guildInfo,
+        params.runtime.useCases.embedGifUrl,
+      )
+    : undefined;
+  const sent = await sendChannelPayload(
+    params.runtime.rest,
+    params.setup.controlChannelId,
+    formatTempVoiceControlMessage(params.guildInfo.name, params.setup.hubChannelId, visuals),
+  );
+  await params.runtime.useCases.manageTempVoice.saveConfig({
+    guildId: params.guildId,
+    hubChannelId: params.setup.hubChannelId,
+    categoryId: params.setup.categoryId,
+    interfaceChannelId: params.setup.controlChannelId,
+    interfaceMessageId: sent.id,
+  });
 }
 
 async function handleChatCommand(
@@ -542,28 +611,35 @@ async function handleChatCommand(
   }
 
   if (commandName === 'setup-voice') {
+    const parentId = options.getSnowflake('category');
+    const hubName = options.getString('hub_name');
+    const controlChannelId = options.getSnowflake('control_channel');
+
+    if (!parentId && !hubName && !controlChannelId) {
+      const guildInfo = await fetchGuildSummary(rest, guildId);
+      const panel = formatTempVoiceSetupBuilderMessage(guildInfo.name, member.user.id, null);
+      return {
+        embeds: panel.embeds.map((e) => e.toJSON()),
+        components: panel.components.map((c) => c.toJSON()),
+      };
+    }
+
     const [guildInfo, setupResult] = await Promise.all([
       fetchGuildSummary(rest, guildId),
       useCases.manageTempVoice.setupVoiceChannels({
         guildId,
         everyoneRoleId: guildId,
-        parentId: options.getSnowflake('category'),
-        hubName: options.getString('hub_name'),
-        controlChannelId: options.getSnowflake('control_channel'),
+        parentId,
+        hubName,
+        controlChannelId,
       }),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
-    const sent = await sendChannelPayload(
-      rest,
-      setupResult.controlChannelId,
-      formatTempVoiceControlMessage(guildInfo.name, setupResult.hubChannelId, visuals),
-    );
-    await useCases.manageTempVoice.saveConfig({
+    await publishHttpTempVoicePanel({
+      runtime,
       guildId,
-      hubChannelId: setupResult.hubChannelId,
-      categoryId: setupResult.categoryId,
-      interfaceChannelId: setupResult.controlChannelId,
-      interfaceMessageId: sent.id,
+      guildInfo,
+      member,
+      setup: setupResult,
     });
     return {
       embeds: [
@@ -748,6 +824,63 @@ async function handleComponentInteraction(
     return { embeds: result.embeds.map((e) => e.toJSON()) };
   }
 
+  if (isTempVoiceSetupUpdateAction(customId)) {
+    const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
+    const values = 'values' in interaction.data ? interaction.data.values : [];
+    const memberPerms = interaction.member?.permissions
+      ? BigInt(interaction.member.permissions)
+      : null;
+    const panel = applyTempVoiceSetupCategorySelection({
+      guildName: guildInfo.name,
+      actorId: userId,
+      memberPermissionBits: memberPerms,
+      customId,
+      values,
+      policy: runtime.useCases.accessPolicy,
+    });
+    return {
+      embeds: panel.embeds.map((e) => e.toJSON()),
+      components: panel.components.map((c) => c.toJSON()),
+    };
+  }
+
+  if (isTempVoiceSetupApplyAction(customId)) {
+    const memberPerms = interaction.member?.permissions
+      ? BigInt(interaction.member.permissions)
+      : null;
+    const { categoryId } = parseTempVoiceSetupApplyCustomId({
+      actorId: userId,
+      memberPermissionBits: memberPerms,
+      customId,
+      policy: runtime.useCases.accessPolicy,
+    });
+    const [guildInfo, setupResult] = await Promise.all([
+      fetchGuildSummary(runtime.rest, guildId),
+      runtime.useCases.manageTempVoice.setupVoiceChannels({
+        guildId,
+        everyoneRoleId: guildId,
+        parentId: categoryId,
+        hubName: null,
+        controlChannelId: null,
+      }),
+    ]);
+    await publishHttpTempVoicePanel({
+      runtime,
+      guildId,
+      guildInfo,
+      member: interaction.member,
+      setup: setupResult,
+    });
+    return {
+      embeds: [
+        formatSuccessEmbed(
+          'Temp Voice Ready',
+          `Hub <#${setupResult.hubChannelId}> (\`${setupResult.hubName}\`) & panel kontrol di <#${setupResult.controlChannelId}> siap digunakan.`,
+        ).toJSON(),
+      ],
+    };
+  }
+
   if (customId.startsWith(TEMP_VOICE_PREFIX)) {
     const result = await handleTempVoiceComponent({
       guildId,
@@ -873,6 +1006,16 @@ export async function executeHttpInteraction(
         data: extractModalData(modal),
         useCases: runtime.useCases,
       });
+      if (result.tempVoiceSetup) {
+        const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
+        await publishHttpTempVoicePanel({
+          runtime,
+          guildId,
+          guildInfo,
+          member: modal.member,
+          setup: result.tempVoiceSetup,
+        });
+      }
       return { embeds: result.embeds.map((e) => e.toJSON()) };
     }
 

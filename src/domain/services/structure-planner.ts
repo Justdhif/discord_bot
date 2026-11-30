@@ -30,11 +30,14 @@ export interface PlannedRole {
   reasoning: string;
 }
 
+export type PlannedTempVoiceRole = 'hub' | 'control';
+
 export interface PlannedCategoryChildChannel {
   name: string;
   emoji?: string | null;
   kind: 'text' | 'voice' | 'announcement' | 'forum';
   topic: string | null;
+  tempVoiceRole?: PlannedTempVoiceRole | null;
   overwrites: PlannedPermissionOverwrite[];
 }
 
@@ -51,6 +54,7 @@ export interface PlannedChannel {
   kind: 'text' | 'voice' | 'announcement' | 'forum';
   parentId: string | null;
   topic: string | null;
+  tempVoiceRole?: PlannedTempVoiceRole | null;
   overwrites: PlannedPermissionOverwrite[];
   syncCategory?: boolean;
   reasoning: string;

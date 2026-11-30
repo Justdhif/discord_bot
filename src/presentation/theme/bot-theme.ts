@@ -148,7 +148,7 @@ export function resolveMemberRoleVisuals(
 }
 
 export async function buildGatewayPublicVisuals(
-  interaction: ChatInputCommandInteraction,
+  interaction: Pick<ChatInputCommandInteraction, 'guild' | 'guildId' | 'user'>,
   gifUrl?: string | null,
 ): Promise<PublicEmbedVisuals> {
   const guild = interaction.guild;

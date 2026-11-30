@@ -5,6 +5,7 @@ import type {
   PlannedChannel,
   PlannedPermissionOverwrite,
   PlannedRole,
+  PlannedTempVoiceRole,
 } from '../../domain/services/structure-planner.js';
 
 const MAX_PLANNED_ITEMS = 10;
@@ -35,6 +36,7 @@ export const CATEGORY_SCHEMA_HINT = `Return a JSON object with exact schema:
         "emoji": string (1 matching Unicode emoji for this channel, e.g. "👋" or "📰" or "🔊"),
         "kind": "text" | "voice" | "announcement" | "forum",
         "topic": string | null,
+        "tempVoiceRole": "hub" | "control" | null (optional: "hub" for Join-to-Create voice channel, "control" for Voice Control text channel, otherwise null),
         "overwrites": Array<{ "roleId": string, "allow": string[], "deny": string[] }> (leave [] to inherit & sync category overwrites unless per-channel rules differ)
       }> (ONLY populate when user explicitly asks to create channels inside the category; otherwise []),
       "reasoning": string (1 concise Indonesian sentence explaining category, channels & access rules)
@@ -51,6 +53,7 @@ export const CHANNEL_SCHEMA_HINT = `Return a JSON object with exact schema:
       "kind": "text" | "voice" | "announcement" | "forum",
       "parentId": string | null (ONLY set to a matching id from context.categories if the user explicitly asks to place/move the channel in a category; otherwise MUST be null),
       "topic": string | null (short Indonesian channel description/topic for text/announcement, or null),
+      "tempVoiceRole": "hub" | "control" | null (optional: "hub" for Join-to-Create voice trigger channel, "control" for Voice Control text channel, otherwise null),
       "syncCategory": boolean (optional, true ONLY when editing/moving a channel and permissions must match its category),
       "overwrites": Array<{ "roleId": string, "allow": string[], "deny": string[] }>,
       "reasoning": string (1 concise Indonesian sentence explaining emoji choice, channel type, category & permissions)
@@ -90,6 +93,10 @@ function extractObjectItems(raw: unknown): Array<Record<string, unknown>> {
   }
 
   return objects.slice(0, MAX_PLANNED_ITEMS);
+}
+
+function normalizeTempVoiceRole(value: unknown): PlannedTempVoiceRole | null {
+  return value === 'hub' || value === 'control' ? value : null;
 }
 
 function normalizeOverwrites(input: unknown): PlannedPermissionOverwrite[] {
@@ -147,6 +154,7 @@ export function parsePlannedCategories(raw: unknown): PlannedCategory[] {
           emoji: typeof ch.emoji === 'string' ? sanitizeSingleEmoji(ch.emoji) : null,
           kind,
           topic: typeof ch.topic === 'string' && ch.topic.trim() ? ch.topic.trim() : null,
+          tempVoiceRole: normalizeTempVoiceRole(ch.tempVoiceRole),
           overwrites: normalizeOverwrites(ch.overwrites),
         };
       })
@@ -181,6 +189,7 @@ export function parsePlannedChannels(raw: unknown): PlannedChannel[] {
       kind,
       parentId: typeof item.parentId === 'string' && item.parentId.length > 0 ? item.parentId : null,
       topic: typeof item.topic === 'string' && item.topic.trim().length > 0 ? item.topic.trim() : null,
+      tempVoiceRole: normalizeTempVoiceRole(item.tempVoiceRole),
       overwrites: normalizeOverwrites(item.overwrites),
       syncCategory: item.syncCategory === true,
       reasoning:

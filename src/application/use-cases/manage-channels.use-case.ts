@@ -5,8 +5,12 @@ import type {
   CleanupScope,
   CreatedChannelResult,
   DiscordGateway,
+  PermissionOverwriteSpec,
 } from '../../domain/services/discord-gateway.js';
-import type { StructurePlanner } from '../../domain/services/structure-planner.js';
+import type {
+  PlannedTempVoiceRole,
+  StructurePlanner,
+} from '../../domain/services/structure-planner.js';
 import {
   formatFixedCategoryName,
   formatFixedChannelName,
@@ -35,9 +39,16 @@ export interface CreateChannelCommandInput {
   denyRaw: string | null;
 }
 
+export interface TempVoiceCreateSetup {
+  categoryId: string | null;
+  hubChannelId: string;
+  controlChannelId: string;
+}
+
 export interface CreateChannelsOutcome {
   channels: CreatedChannelResult[];
   reasonings: string[];
+  tempVoiceSetup?: TempVoiceCreateSetup | null;
 }
 
 export interface CleanupServerInput {
@@ -80,7 +91,14 @@ export interface DeleteChannelCommandInput {
 }
 
 const CATEGORY_KEYWORD_PATTERN = /\b(category|kategori)\b/i;
-const CHANNEL_KEYWORD_PATTERN = /\b(channel|channels|text|voice|vc|forum|announcement)\b/i;
+const CHANNEL_KEYWORD_PATTERN =
+  /\b(channel|channels|text|voice|vc|forum|announcement|temp[\s_-]*voice|voice[\s_-]*control)\b|(?:join|create)[\s_-]*to[\s_-]*(?:create|join)/i;
+const TEMP_VOICE_INTENT_PATTERN =
+  /\b(temp[\s_-]*voice|auto[\s_-]*voice)\b|(?:join|create)[\s_-]*(?:to[\s_-]*)?(?:create|join)/i;
+const HUB_NAME_PATTERN =
+  /(?:join|create)[\s_-]*(?:to[\s_-]*)?(?:create|join)|temp[\s_-]*voice|auto[\s_-]*voice|hub/i;
+const CONTROL_NAME_PATTERN = /(?:voice|room)?[\s_-]*(?:control|kontrol|panel|setting|interface)/i;
+const CONTROL_DENY_PERMS = ['SendMessages', 'AddReactions', 'CreatePublicThreads', 'CreatePrivateThreads'];
 const SYNC_ACTION_PATTERN =
   /\b(sync|sinkron|sinkronisasi|sinkronkan|samakan|sesuaikan|ikuti|copy|salin|mirror|clone)\b/i;
 const SYNC_PERM_PATTERN = /\b(akses|permission|permissions|perm|perms|izin|hak|overwrites)\b/i;
@@ -92,6 +110,34 @@ const RENAME_OR_EMOJI_PATTERN =
 const TOPIC_INTENT_PATTERN =
   /\b(topik|topic|keterangan|deskripsi\s+channel|bio|aturan|rules|panduan|info\s+channel)\b/i;
 const MAX_TOTAL_CREATED = 15;
+
+function buildControlReadOnlyOverwrites(
+  everyoneRoleId: string,
+  baseOverwrites: readonly PermissionOverwriteSpec[],
+): PermissionOverwriteSpec[] {
+  const idx = baseOverwrites.findIndex((ow) => ow.targetId === everyoneRoleId);
+  const current = idx >= 0
+    ? {
+        ...baseOverwrites[idx]!,
+        allow: [...baseOverwrites[idx]!.allow],
+        deny: [...baseOverwrites[idx]!.deny],
+      }
+    : { targetId: everyoneRoleId, targetType: 'role' as const, allow: [], deny: [] };
+
+  if (!current.deny.includes('ViewChannel')) {
+    for (const perm of ['ViewChannel', 'ReadMessageHistory']) {
+      if (!current.allow.includes(perm)) current.allow.push(perm);
+    }
+  }
+  for (const perm of CONTROL_DENY_PERMS) {
+    if (!current.deny.includes(perm)) current.deny.push(perm);
+  }
+
+  const next = [...baseOverwrites];
+  if (idx >= 0) next[idx] = current;
+  else next.push(current);
+  return next;
+}
 
 function isPureCategorySyncPrompt(prompt: string): boolean {
   return (
@@ -424,11 +470,14 @@ export class ManageChannelsUseCase {
       denyRaw: input.denyRaw,
     });
 
+    const isTempVoicePrompt = TEMP_VOICE_INTENT_PATTERN.test(safePrompt);
+
     if (input.isCategory) {
       const plannedItems = await this.planner.planCategories(safePrompt, context);
       const channels: CreatedChannelResult[] = [];
       const reasonings: string[] = [];
       const allowChildChannels = CHANNEL_KEYWORD_PATTERN.test(safePrompt);
+      let tempVoiceSetup: TempVoiceCreateSetup | null = null;
 
       for (const planned of plannedItems) {
         if (channels.length >= MAX_TOTAL_CREATED) break;
@@ -452,43 +501,80 @@ export class ManageChannelsUseCase {
         channels.push(createdCategory);
         reasonings.push(planned.reasoning);
 
-        if (!allowChildChannels) continue;
+        const groupCandidates: Array<{
+          created: CreatedChannelResult;
+          role: PlannedTempVoiceRole | null;
+          rawName: string;
+        }> = [];
 
-        for (const child of planned.channels) {
-          if (channels.length >= MAX_TOTAL_CREATED) break;
+        if (allowChildChannels) {
+          for (const child of planned.channels) {
+            if (channels.length >= MAX_TOTAL_CREATED) break;
 
-          const rawChildName = requireNonEmptyText(child.name, 'Nama channel', 100);
-          const childName = formatFixedChannelName(rawChildName, child.emoji, child.kind);
-          const childTopic =
-            (child.kind === 'text' || child.kind === 'announcement') && child.topic?.trim()
-              ? child.topic.trim().slice(0, 1024)
-              : null;
-          const plannedChildOverwrites = sanitizePlannedOverwrites(child.overwrites, validRoleIds);
-          const childOverwrites =
-            manualOverwrites.length > 0 || plannedChildOverwrites.length === 0
-              ? categoryOverwrites
-              : plannedChildOverwrites;
+            const rawChildName = requireNonEmptyText(child.name, 'Nama channel', 100);
+            const childName = formatFixedChannelName(rawChildName, child.emoji, child.kind);
+            const childTopic =
+              (child.kind === 'text' || child.kind === 'announcement') && child.topic?.trim()
+                ? child.topic.trim().slice(0, 1024)
+                : null;
+            const plannedChildOverwrites = sanitizePlannedOverwrites(child.overwrites, validRoleIds);
+            const baseChildOverwrites =
+              manualOverwrites.length > 0 || plannedChildOverwrites.length === 0
+                ? categoryOverwrites
+                : plannedChildOverwrites;
+            const isControlChild =
+              child.kind === 'text' &&
+              (child.tempVoiceRole === 'control' ||
+                (isTempVoicePrompt && CONTROL_NAME_PATTERN.test(rawChildName)));
+            const childOverwrites =
+              isControlChild && plannedChildOverwrites.length === 0 && manualOverwrites.length === 0
+                ? buildControlReadOnlyOverwrites(input.everyoneRoleId, baseChildOverwrites)
+                : baseChildOverwrites;
 
-          const createdChild = await this.gateway.createChannel({
+            const createdChild = await this.gateway.createChannel({
+              guildId: input.guildId,
+              name: childName,
+              kind: child.kind,
+              parentId: createdCategory.channelId,
+              topic: childTopic,
+              overwrites: childOverwrites,
+            });
+            channels.push(createdChild);
+            groupCandidates.push({
+              created: createdChild,
+              role: child.tempVoiceRole ?? null,
+              rawName: rawChildName,
+            });
+          }
+        }
+
+        if (!tempVoiceSetup) {
+          tempVoiceSetup = await this.finalizeTempVoiceGroup({
             guildId: input.guildId,
-            name: childName,
-            kind: child.kind,
-            parentId: createdCategory.channelId,
-            topic: childTopic,
-            overwrites: childOverwrites,
+            everyoneRoleId: input.everyoneRoleId,
+            categoryId: createdCategory.channelId,
+            baseOverwrites: categoryOverwrites,
+            isTempVoicePrompt,
+            allowFallbackHub: isTempVoicePrompt,
+            candidates: groupCandidates,
+            channels,
           });
-          channels.push(createdChild);
         }
       }
 
-      return { channels, reasonings };
+      return { channels, reasonings, tempVoiceSetup };
     }
 
     const plannedItems = await this.planner.planChannels(safePrompt, context);
     const channels: CreatedChannelResult[] = [];
     const reasonings: string[] = [];
-
     const allowAiParent = CATEGORY_KEYWORD_PATTERN.test(safePrompt);
+    const channelCandidates: Array<{
+      created: CreatedChannelResult;
+      role: PlannedTempVoiceRole | null;
+      rawName: string;
+      overwrites: PermissionOverwriteSpec[];
+    }> = [];
 
     for (const planned of plannedItems) {
       const kind: ChannelKind = input.kind ?? planned.kind;
@@ -516,12 +602,20 @@ export class ManageChannelsUseCase {
           ? ((await this.gateway.getChannelSummary(input.guildId, resolvedParent).catch(() => null))
               ?.overwrites ?? [])
           : [];
-      const resolvedOverwrites =
+      const baseOverwrites =
         manualOverwrites.length > 0
           ? manualOverwrites
           : planned.syncCategory || aiOverwrites.length === 0
             ? syncedParentOverwrites
             : aiOverwrites;
+      const isControlChannel =
+        kind === 'text' &&
+        (planned.tempVoiceRole === 'control' ||
+          (isTempVoicePrompt && CONTROL_NAME_PATTERN.test(rawName)));
+      const resolvedOverwrites =
+        isControlChannel && manualOverwrites.length === 0 && aiOverwrites.length === 0
+          ? buildControlReadOnlyOverwrites(input.everyoneRoleId, baseOverwrites)
+          : baseOverwrites;
 
       const created = await this.gateway.createChannel({
         guildId: input.guildId,
@@ -534,9 +628,93 @@ export class ManageChannelsUseCase {
 
       channels.push(created);
       reasonings.push(planned.reasoning);
+      channelCandidates.push({
+        created,
+        role: planned.tempVoiceRole ?? null,
+        rawName,
+        overwrites: baseOverwrites,
+      });
     }
 
-    return { channels, reasonings };
+    const tempVoiceSetup = await this.finalizeTempVoiceGroup({
+      guildId: input.guildId,
+      everyoneRoleId: input.everyoneRoleId,
+      categoryId: channelCandidates[0]?.created.parentId ?? input.parentId,
+      baseOverwrites: channelCandidates[0]?.overwrites ?? manualOverwrites,
+      isTempVoicePrompt,
+      allowFallbackHub: false,
+      candidates: channelCandidates,
+      channels,
+    });
+
+    return { channels, reasonings, tempVoiceSetup };
+  }
+
+  private async finalizeTempVoiceGroup(params: {
+    guildId: string;
+    everyoneRoleId: string;
+    categoryId: string | null;
+    baseOverwrites: readonly PermissionOverwriteSpec[];
+    isTempVoicePrompt: boolean;
+    allowFallbackHub: boolean;
+    candidates: Array<{
+      created: CreatedChannelResult;
+      role: PlannedTempVoiceRole | null;
+      rawName: string;
+    }>;
+    channels: CreatedChannelResult[];
+  }): Promise<TempVoiceCreateSetup | null> {
+    let hub =
+      params.candidates.find((c) => c.role === 'hub' && c.created.kind === 'voice')?.created ??
+      params.candidates.find(
+        (c) =>
+          c.created.kind === 'voice' &&
+          params.isTempVoicePrompt &&
+          HUB_NAME_PATTERN.test(c.rawName),
+      )?.created ??
+      (params.isTempVoicePrompt
+        ? params.candidates.find((c) => c.created.kind === 'voice')?.created
+        : undefined);
+
+    if (!hub && params.allowFallbackHub && params.channels.length < MAX_TOTAL_CREATED) {
+      hub = await this.gateway.createChannel({
+        guildId: params.guildId,
+        name: formatFixedChannelName('join to create', '➕', 'voice'),
+        kind: 'voice',
+        parentId: params.categoryId,
+        topic: null,
+        overwrites: [...params.baseOverwrites],
+      });
+      params.channels.push(hub);
+    }
+
+    if (!hub) return null;
+
+    let control =
+      params.candidates.find((c) => c.role === 'control' && c.created.kind === 'text')?.created ??
+      params.candidates.find(
+        (c) => c.created.kind === 'text' && CONTROL_NAME_PATTERN.test(c.rawName),
+      )?.created;
+
+    if (!control && params.channels.length < MAX_TOTAL_CREATED) {
+      control = await this.gateway.createChannel({
+        guildId: params.guildId,
+        name: formatFixedChannelName('voice control', '🎛️', 'text'),
+        kind: 'text',
+        parentId: hub.parentId ?? params.categoryId,
+        topic: 'Panel kontrol Temp Voice — klik tombol di bawah saat berada di voice room.',
+        overwrites: buildControlReadOnlyOverwrites(params.everyoneRoleId, params.baseOverwrites),
+      });
+      params.channels.push(control);
+    }
+
+    if (!control) return null;
+
+    return {
+      categoryId: hub.parentId ?? params.categoryId,
+      hubChannelId: hub.channelId,
+      controlChannelId: control.channelId,
+    };
   }
 
   private async resolveEmoji(

@@ -1,5 +1,6 @@
 import {
   type EmbedBuilder,
+  type Guild,
   LabelBuilder,
   ModalBuilder,
   TextInputBuilder,
@@ -7,14 +8,115 @@ import {
   UserSelectMenuBuilder,
 } from 'discord.js';
 import type { TempVoiceAction } from '../../application/use-cases/manage-temp-voice.use-case.js';
-import { ValidationError } from '../../domain/errors/domain-error.js';
+import {
+  assertCommandAllowed,
+  type CommandAccessPolicy,
+} from '../../application/validation/command-access.js';
+import {
+  PermissionError,
+  ValidationError,
+} from '../../domain/errors/domain-error.js';
+import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js';
 import type { AppUseCases } from '../commands/command-types.js';
+import {
+  formatTempVoiceControlMessage,
+  formatTempVoiceSetupBuilderMessage,
+} from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
+import type { PublicEmbedVisuals } from '../theme/bot-theme.js';
 import type { ExtractedModalData } from './manage-hub-handler.js';
 
 export const TEMP_VOICE_PREFIX = 'tv:';
+const TEMP_VOICE_SETUP_CAT_PREFIX = 'tv:sc:';
+const TEMP_VOICE_SETUP_GO_PREFIX = 'tv:sg:';
 
 const MODAL_ACTIONS = new Set(['rename', 'limit', 'permit', 'kick', 'transfer']);
+
+export function isTempVoiceSetupUpdateAction(customId: string): boolean {
+  return customId.startsWith(TEMP_VOICE_SETUP_CAT_PREFIX);
+}
+
+export function isTempVoiceSetupApplyAction(customId: string): boolean {
+  return customId.startsWith(TEMP_VOICE_SETUP_GO_PREFIX);
+}
+
+function assertTempVoiceSetupActor(params: {
+  actorId: string;
+  ownerId: string;
+  memberPermissionBits: bigint | null;
+  policy: CommandAccessPolicy;
+}): void {
+  assertCommandAllowed({
+    userId: params.actorId,
+    memberPermissionBits: params.memberPermissionBits,
+    requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS['setup-voice'] ?? null,
+    policy: params.policy,
+  });
+  if (!params.ownerId || params.actorId !== params.ownerId) {
+    throw new PermissionError('Jalankan `/setup-voice` sendiri untuk mengubah konfigurasi ini.');
+  }
+}
+
+export function applyTempVoiceSetupCategorySelection(params: {
+  guildName: string;
+  actorId: string;
+  memberPermissionBits: bigint | null;
+  customId: string;
+  values: string[];
+  policy: CommandAccessPolicy;
+}) {
+  const ownerId = params.customId.slice(TEMP_VOICE_SETUP_CAT_PREFIX.length);
+  assertTempVoiceSetupActor({
+    actorId: params.actorId,
+    ownerId,
+    memberPermissionBits: params.memberPermissionBits,
+    policy: params.policy,
+  });
+  return formatTempVoiceSetupBuilderMessage(params.guildName, ownerId, params.values[0] ?? null);
+}
+
+export function parseTempVoiceSetupApplyCustomId(params: {
+  actorId: string;
+  memberPermissionBits: bigint | null;
+  customId: string;
+  policy: CommandAccessPolicy;
+}): { categoryId: string | null } {
+  const rest = params.customId.slice(TEMP_VOICE_SETUP_GO_PREFIX.length);
+  const [ownerId = '', target = 'new'] = rest.split(':');
+  assertTempVoiceSetupActor({
+    actorId: params.actorId,
+    ownerId,
+    memberPermissionBits: params.memberPermissionBits,
+    policy: params.policy,
+  });
+  return { categoryId: target && target !== 'new' ? target : null };
+}
+
+export async function publishGatewayTempVoicePanel(params: {
+  guild: Guild;
+  setup: {
+    categoryId: string | null;
+    hubChannelId: string;
+    controlChannelId: string;
+  };
+  visuals?: PublicEmbedVisuals;
+  useCases: AppUseCases;
+}): Promise<void> {
+  const controlChannel = await params.guild.channels.fetch(params.setup.controlChannelId);
+  if (!controlChannel || !controlChannel.isSendable()) {
+    throw new ValidationError('Channel kontrol Temp Voice tidak mendukung pengiriman pesan.');
+  }
+  const panelMsg = await controlChannel.send(
+    formatTempVoiceControlMessage(params.guild.name, params.setup.hubChannelId, params.visuals),
+  );
+  await params.useCases.manageTempVoice.saveConfig({
+    guildId: params.guild.id,
+    hubChannelId: params.setup.hubChannelId,
+    categoryId: params.setup.categoryId,
+    interfaceChannelId: params.setup.controlChannelId,
+    interfaceMessageId: panelMsg.id,
+  });
+}
 
 export function isTempVoiceModalTrigger(customId: string): boolean {
   if (!customId.startsWith(TEMP_VOICE_PREFIX)) return false;

@@ -31,12 +31,18 @@ import {
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
 import {
+  applyTempVoiceSetupCategorySelection,
   buildTempVoiceModal,
   handleTempVoiceComponent,
   handleTempVoiceModalSubmit,
   isTempVoiceModalTrigger,
+  isTempVoiceSetupApplyAction,
+  isTempVoiceSetupUpdateAction,
+  parseTempVoiceSetupApplyCustomId,
+  publishGatewayTempVoicePanel,
   TEMP_VOICE_PREFIX,
 } from '../helpers/temp-voice-handler.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import {
   formatErrorEmbed,
   formatSuccessEmbed,
@@ -355,7 +361,64 @@ export function registerEvents(
           data: extractModalData(interaction),
           useCases,
         });
+        if (result.tempVoiceSetup) {
+          const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+          await publishGatewayTempVoicePanel({
+            guild: interaction.guild,
+            setup: result.tempVoiceSetup,
+            visuals,
+            useCases,
+          });
+        }
         await interaction.editReply({ embeds: result.embeds });
+        return;
+      }
+
+      if (interaction.isChannelSelectMenu() && isTempVoiceSetupUpdateAction(interaction.customId)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        const panel = applyTempVoiceSetupCategorySelection({
+          guildName: interaction.guild.name,
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          values: interaction.values,
+          policy: useCases.accessPolicy,
+        });
+        await interaction.update({ embeds: panel.embeds, components: panel.components });
+        return;
+      }
+
+      if (interaction.isButton() && isTempVoiceSetupApplyAction(interaction.customId)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        const { categoryId } = parseTempVoiceSetupApplyCustomId({
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          policy: useCases.accessPolicy,
+        });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const setupResult = await useCases.manageTempVoice.setupVoiceChannels({
+          guildId: interaction.guildId,
+          everyoneRoleId: interaction.guild.roles.everyone.id,
+          parentId: categoryId,
+          hubName: null,
+          controlChannelId: null,
+        });
+        const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+        await publishGatewayTempVoicePanel({
+          guild: interaction.guild,
+          setup: setupResult,
+          visuals,
+          useCases,
+        });
+        await interaction.editReply({
+          embeds: [
+            formatSuccessEmbed(
+              'Temp Voice Ready',
+              `Hub <#${setupResult.hubChannelId}> (\`${setupResult.hubName}\`) & panel kontrol di <#${setupResult.controlChannelId}> siap digunakan.`,
+            ),
+          ],
+        });
         return;
       }
 
