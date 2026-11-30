@@ -1,9 +1,14 @@
-import { Client, GatewayIntentBits } from 'discord.js';
+import {
+  Client,
+  GatewayIntentBits,
+  REST,
+} from 'discord.js';
 import { ConfigureGuildUseCase } from './application/use-cases/configure-guild.use-case.js';
 import { HandleMemberEventsUseCase } from './application/use-cases/handle-member-events.use-case.js';
 import { LevelMemberUseCase } from './application/use-cases/level-member.use-case.js';
 import { ManageBotProfileUseCase } from './application/use-cases/manage-bot-profile.use-case.js';
 import { ManageChannelsUseCase } from './application/use-cases/manage-channels.use-case.js';
+import { ManageDailyGreetingsUseCase } from './application/use-cases/manage-daily-greetings.use-case.js';
 import { ManageInvitesUseCase } from './application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from './application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from './application/use-cases/manage-temp-voice.use-case.js';
@@ -17,6 +22,7 @@ import { DiscordGuildGateway } from './infrastructure/discord/discord-guild-gate
 import { InviteCache } from './infrastructure/discord/invite-cache.js';
 import { CanvasBannerRenderer } from './infrastructure/media/canvas-banner-renderer.js';
 import { PgBotPresenceRepository } from './infrastructure/persistence/pg-bot-presence.repository.js';
+import { PgDailyGreetingRepository } from './infrastructure/persistence/pg-daily-greeting.repository.js';
 import {
   createPgPool,
   ensurePgSchema,
@@ -29,6 +35,7 @@ import { PgTempVoiceRepository } from './infrastructure/persistence/pg-temp-voic
 import { registerSlashCommands } from './presentation/commands/command-registry.js';
 import type { AppUseCases } from './presentation/commands/command-types.js';
 import { registerEvents } from './presentation/events/register-events.js';
+import { dispatchDueDailyGreetings } from './presentation/helpers/daily-greeting-dispatcher.js';
 
 async function bootstrap(): Promise<void> {
   const env = loadEnvConfig();
@@ -51,6 +58,7 @@ async function bootstrap(): Promise<void> {
   const selfRoleRepo = new PgSelfRoleRepository(pool);
   const botPresenceRepo = new PgBotPresenceRepository(pool);
   const tempVoiceRepo = new PgTempVoiceRepository(pool);
+  const dailyGreetingRepo = new PgDailyGreetingRepository(pool);
 
   const gateway = new DiscordGuildGateway(client);
   const inviteCache = new InviteCache();
@@ -76,6 +84,7 @@ async function bootstrap(): Promise<void> {
     moderateMember: new ModerateMemberUseCase(gateway),
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
     manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
+    manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
     embedGifUrl: env.embedGifUrl,
   };
@@ -84,7 +93,24 @@ async function bootstrap(): Promise<void> {
   await registerSlashCommands(env.discordToken, env.discordClientId, env.discordGuildId);
   await client.login(env.discordToken);
 
+  const greetingRest = new REST().setToken(env.discordToken);
+  const runGreetingTick = () =>
+    dispatchDueDailyGreetings({
+      rest: greetingRest,
+      manageDailyGreetings: useCases.manageDailyGreetings,
+      resolveGuildName: (guildId) => client.guilds.cache.get(guildId)?.name ?? 'Server',
+      windowMinutes: 15,
+    }).catch((error) => {
+      console.error('Greeting scheduler error:', error);
+    });
+
+  void runGreetingTick();
+  const greetingTimer = setInterval(() => {
+    void runGreetingTick();
+  }, 60_000);
+
   const shutdown = async () => {
+    clearInterval(greetingTimer);
     client.destroy();
     await pool.end();
     process.exit(0);

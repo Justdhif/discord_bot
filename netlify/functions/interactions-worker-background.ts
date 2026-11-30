@@ -8,6 +8,7 @@ import { HandleMemberEventsUseCase } from '../../src/application/use-cases/handl
 import { LevelMemberUseCase } from '../../src/application/use-cases/level-member.use-case.js';
 import { ManageBotProfileUseCase } from '../../src/application/use-cases/manage-bot-profile.use-case.js';
 import { ManageChannelsUseCase } from '../../src/application/use-cases/manage-channels.use-case.js';
+import { ManageDailyGreetingsUseCase } from '../../src/application/use-cases/manage-daily-greetings.use-case.js';
 import { ManageInvitesUseCase } from '../../src/application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from '../../src/application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from '../../src/application/use-cases/manage-temp-voice.use-case.js';
@@ -20,6 +21,7 @@ import { GroqStructurePlanner } from '../../src/infrastructure/ai/groq-structure
 import { loadEnvConfig } from '../../src/infrastructure/config/env.js';
 import { DiscordRestGateway } from '../../src/infrastructure/discord/discord-rest-gateway.js';
 import { PgBotPresenceRepository } from '../../src/infrastructure/persistence/pg-bot-presence.repository.js';
+import { PgDailyGreetingRepository } from '../../src/infrastructure/persistence/pg-daily-greeting.repository.js';
 import {
   createPgPool,
   ensurePgSchema,
@@ -95,6 +97,7 @@ export default async function handler(req: Request): Promise<Response> {
   const selfRoleRepo = new PgSelfRoleRepository(pool);
   const botPresenceRepo = new PgBotPresenceRepository(pool);
   const tempVoiceRepo = new PgTempVoiceRepository(pool);
+  const dailyGreetingRepo = new PgDailyGreetingRepository(pool);
 
   const structurePlanner = new FallbackStructurePlanner([
     new GroqStructurePlanner(env.groqApiKey, env.groqModel),
@@ -117,6 +120,7 @@ export default async function handler(req: Request): Promise<Response> {
     moderateMember: new ModerateMemberUseCase(gateway),
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
     manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
+    manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
     embedGifUrl: env.embedGifUrl,
   };

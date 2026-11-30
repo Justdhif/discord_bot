@@ -8,6 +8,7 @@ import type { HandleMemberEventsUseCase } from '../../application/use-cases/hand
 import type { LevelMemberUseCase } from '../../application/use-cases/level-member.use-case.js';
 import type { ManageBotProfileUseCase } from '../../application/use-cases/manage-bot-profile.use-case.js';
 import type { ManageChannelsUseCase } from '../../application/use-cases/manage-channels.use-case.js';
+import type { ManageDailyGreetingsUseCase } from '../../application/use-cases/manage-daily-greetings.use-case.js';
 import type { ManageInvitesUseCase } from '../../application/use-cases/manage-invites.use-case.js';
 import type { ManageRolesUseCase } from '../../application/use-cases/manage-roles.use-case.js';
 import type { ManageTempVoiceUseCase } from '../../application/use-cases/manage-temp-voice.use-case.js';
@@ -23,6 +24,7 @@ export interface AppUseCases {
   manageRoles: ManageRolesUseCase;
   manageChannels: ManageChannelsUseCase;
   manageTempVoice: ManageTempVoiceUseCase;
+  manageDailyGreetings: ManageDailyGreetingsUseCase;
   moderateMember: ModerateMemberUseCase;
   manageBotProfile: ManageBotProfileUseCase;
   accessPolicy: CommandAccessPolicy;

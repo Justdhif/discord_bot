@@ -6,6 +6,7 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats-metrics.js';
+import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { ServerStatMetric } from '../../domain/services/discord-gateway.js';
 import {
@@ -14,7 +15,9 @@ import {
   formatTempVoiceSetupBuilderMessage,
 } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
+import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
 import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
+import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
 import { publishGatewayTempVoicePanel } from '../helpers/temp-voice-handler.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
@@ -88,6 +91,56 @@ const setupVoiceBuilder = new SlashCommandBuilder()
       .setName('control_channel')
       .setDescription('Channel kontrol panel Temp Voice (opsional, buat baru jika kosong)')
       .addChannelTypes(ChannelType.GuildText)
+      .setRequired(false),
+  );
+
+const setupGreetingBuilder = new SlashCommandBuilder()
+  .setName('setup-greeting')
+  .setDescription('Atur jadwal salam pagi & malam otomatis beserta banner')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((opt) =>
+    opt
+      .setName('channel')
+      .setDescription('Channel tujuan pengiriman salam pagi & malam')
+      .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+      .setRequired(false),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('morning_time')
+      .setDescription('Jam salam pagi format HH:mm (contoh: 06:00)')
+      .setMaxLength(5)
+      .setRequired(false),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('night_time')
+      .setDescription('Jam salam malam format HH:mm (contoh: 21:00)')
+      .setMaxLength(5)
+      .setRequired(false),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('timezone')
+      .setDescription('Timezone (default Asia/Jakarta, bisa WIB/WITA/WIT atau IANA)')
+      .setMaxLength(64)
+      .setRequired(false),
+  )
+  .addBooleanOption((opt) =>
+    opt
+      .setName('enabled')
+      .setDescription('Aktifkan atau nonaktifkan salam otomatis')
+      .setRequired(false),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('preview')
+      .setDescription('Kirim preview banner salam sekarang ke channel target')
+      .addChoices(
+        { name: 'Morning (Pagi)', value: 'morning' },
+        { name: 'Night (Malam)', value: 'night' },
+      )
       .setRequired(false),
   );
 
@@ -215,6 +268,43 @@ export const setupVoiceCommand: BotCommand = {
           `Hub <#${setupResult.hubChannelId}> (\`${setupResult.hubName}\`) & panel kontrol di <#${setupResult.controlChannelId}> siap digunakan.`,
         ),
       ],
+    });
+  },
+};
+
+export const setupGreetingCommand: BotCommand = {
+  name: 'setup-greeting',
+  toJSON: () => setupGreetingBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guild || !interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const config = await useCases.manageDailyGreetings.configure({
+      guildId: interaction.guildId,
+      channelId: interaction.options.getChannel('channel')?.id ?? null,
+      morningTime: interaction.options.getString('morning_time'),
+      nightTime: interaction.options.getString('night_time'),
+      timezone: interaction.options.getString('timezone'),
+      enabled: interaction.options.getBoolean('enabled'),
+    });
+
+    const preview = interaction.options.getString('preview') as GreetingSlot | null;
+    if (preview) {
+      if (!config.channelId) {
+        throw new ValidationError('Pilih opsi `channel` terlebih dahulu untuk mengirim preview salam.');
+      }
+      await sendGreetingBannerMessage({
+        rest: interaction.client.rest,
+        channelId: config.channelId,
+        slot: preview,
+        hhmm: preview === 'morning' ? config.morningTime : config.nightTime,
+        timezone: config.timezone,
+        guildName: interaction.guild.name,
+      });
+    }
+
+    await interaction.editReply({
+      embeds: [formatDailyGreetingConfigEmbed(interaction.guild.name, config, preview)],
     });
   },
 };

@@ -85,5 +85,16 @@ export async function ensurePgSchema(pool: Pool): Promise<void> {
       guild_id TEXT NOT NULL,
       owner_id TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS daily_greeting_configs (
+      guild_id TEXT PRIMARY KEY,
+      enabled BOOLEAN NOT NULL DEFAULT true,
+      channel_id TEXT,
+      morning_time TEXT NOT NULL DEFAULT '06:00',
+      night_time TEXT NOT NULL DEFAULT '21:00',
+      timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta',
+      last_morning_date TEXT,
+      last_night_date TEXT
+    );
   `);
 }

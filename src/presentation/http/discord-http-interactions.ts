@@ -20,6 +20,7 @@ import {
   type CommandAccessPolicy,
 } from '../../application/validation/command-access.js';
 import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats-metrics.js';
+import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import {
   PermissionError,
@@ -51,10 +52,12 @@ import {
   formatErrorEmbed,
   formatSuccessEmbed,
 } from '../formatters/common.formatter.js';
+import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
 import {
   formatVerifyPanelMessage,
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
+import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
 import {
   buildManageHubPanel,
   extractModalData,
@@ -648,6 +651,37 @@ async function handleChatCommand(
           `Hub <#${setupResult.hubChannelId}> (\`${setupResult.hubName}\`) & panel kontrol di <#${setupResult.controlChannelId}> siap digunakan.`,
         ).toJSON(),
       ],
+    };
+  }
+
+  if (commandName === 'setup-greeting') {
+    const config = await useCases.manageDailyGreetings.configure({
+      guildId,
+      channelId: options.getSnowflake('channel'),
+      morningTime: options.getString('morning_time'),
+      nightTime: options.getString('night_time'),
+      timezone: options.getString('timezone'),
+      enabled: options.getBoolean('enabled'),
+    });
+
+    const guildInfo = await fetchGuildSummary(rest, guildId);
+    const preview = options.getString('preview') as GreetingSlot | null;
+    if (preview) {
+      if (!config.channelId) {
+        throw new ValidationError('Pilih opsi `channel` terlebih dahulu untuk mengirim preview salam.');
+      }
+      await sendGreetingBannerMessage({
+        rest,
+        channelId: config.channelId,
+        slot: preview,
+        hhmm: preview === 'morning' ? config.morningTime : config.nightTime,
+        timezone: config.timezone,
+        guildName: guildInfo.name,
+      });
+    }
+
+    return {
+      embeds: [formatDailyGreetingConfigEmbed(guildInfo.name, config, preview).toJSON()],
     };
   }
 

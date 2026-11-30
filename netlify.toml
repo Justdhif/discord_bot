@@ -10,6 +10,10 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+  included_files = ["assets/*.png"]
+
+[functions."daily-greetings"]
+  schedule = "*/5 * * * *"
 
 [[redirects]]
   from = "/api/interactions"
