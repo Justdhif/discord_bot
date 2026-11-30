@@ -315,6 +315,10 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(embed.author?.icon_url, emojiToTwemojiUrl('👑'));
     assert.equal(embed.color, 0xf59e0b);
     assert.ok(embed.description?.includes('<@123456>'));
+    assert.equal(
+      embed.image?.url,
+      'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif',
+    );
   });
 
   it('handles interactive /category, /channel, and /role direct modals and delete dropdown', async () => {

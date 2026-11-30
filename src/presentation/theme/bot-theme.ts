@@ -112,6 +112,8 @@ export function emojiToTwemojiUrl(emoji: string): string {
 }
 
 export const DEFAULT_ROLE_ICON_URL = emojiToTwemojiUrl(DEFAULT_ROLE_EMOJI);
+export const DEFAULT_EMBED_BANNER_GIF_URL =
+  'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif';
 
 export function resolveMemberRoleVisuals(
   roles: readonly RoleVisualSource[],
@@ -211,7 +213,13 @@ export function applyPublicEmbedVisuals(
     embed.setThumbnail(rightThumbnail);
   }
 
-  const resolvedGif = visuals.gifUrl ?? (process.env.BOT_EMBED_GIF_URL?.trim() || null);
+  const siteUrl = process.env.URL?.trim();
+  const defaultGif =
+    siteUrl && /^https:\/\//i.test(siteUrl)
+      ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
+      : DEFAULT_EMBED_BANNER_GIF_URL;
+  const envDisabled = /^(off|none|false)$/i.test(process.env.BOT_EMBED_GIF_URL?.trim() ?? '');
+  const resolvedGif = visuals.gifUrl ?? (envDisabled ? null : defaultGif);
   if (resolvedGif && /^https:\/\//i.test(resolvedGif)) {
     embed.setImage(resolvedGif);
   }
