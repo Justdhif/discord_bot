@@ -598,3 +598,50 @@ export function formatDeletedTargetEmbed(params: {
     ].join('\n'),
   );
 }
+
+export function formatTempVoiceControlMessage(
+  guildName: string,
+  hubChannelId: string,
+  visuals?: PublicEmbedVisuals,
+): {
+  embeds: EmbedBuilder[];
+  components: Array<ActionRowBuilder<ButtonBuilder>>;
+} {
+  const embed = applyPublicEmbedVisuals(
+    createThemeEmbed('info', 'Voice Room Control', GLYPHS.anchor).setDescription(
+      [
+        `${badge(guildName)} ${badge('temp voice')}`,
+        '',
+        sectionLabel('cara pakai'),
+        `${GLYPHS.pointer} Masuk ke <#${hubChannelId}> untuk membuat voice room pribadi otomatis.`,
+        `${GLYPHS.branch} Gunakan tombol di bawah selama Anda berada di dalam room.`,
+        '',
+        GLYPHS.divider,
+        sectionLabel('kontrol tersedia'),
+        `${GLYPHS.branch} **Rename / Limit / Lock / Unlock / Hide-Show** ${GLYPHS.dot} Atur room Anda`,
+        `${GLYPHS.branch} **Permit / Kick / Claim / Transfer / Info** ${GLYPHS.dot} Kelola akses & pemilik`,
+        '',
+        subtext('Room kosong otomatis terhapus setelah seluruh member keluar.'),
+      ].join('\n'),
+    ),
+    visuals,
+  );
+
+  const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId('tv:rename').setLabel('Rename').setEmoji('✏️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('tv:limit').setLabel('Limit').setEmoji('👥').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('tv:lock').setLabel('Lock').setEmoji('🔒').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('tv:unlock').setLabel('Unlock').setEmoji('🔓').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('tv:visibility').setLabel('Hide/Show').setEmoji('👁️').setStyle(ButtonStyle.Secondary),
+  );
+
+  const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId('tv:permit').setLabel('Permit').setEmoji('✅').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('tv:kick').setLabel('Kick/Block').setEmoji('🚫').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId('tv:claim').setLabel('Claim').setEmoji('👑').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('tv:transfer').setLabel('Transfer').setEmoji('🔁').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('tv:info').setLabel('Info').setEmoji('ℹ️').setStyle(ButtonStyle.Secondary),
+  );
+
+  return { embeds: [embed], components: [row1, row2] };
+}

@@ -11,6 +11,7 @@ import type { ServerStatMetric } from '../../domain/services/discord-gateway.js'
 import {
   formatSetupStatusEmbed,
   formatStatsBuilderMessage,
+  formatTempVoiceControlMessage,
 } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
 import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
@@ -61,6 +62,33 @@ const setupStatusBuilder = new SlashCommandBuilder()
   .setDescription('Lihat konfigurasi fitur bot saat ini')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
   .setContexts(InteractionContextType.Guild);
+
+const setupVoiceBuilder = new SlashCommandBuilder()
+  .setName('setup-voice')
+  .setDescription('Setup kategori, Join-to-Create hub, dan panel kontrol Temp Voice')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((opt) =>
+    opt
+      .setName('category')
+      .setDescription('Kategori target (opsional, buat baru jika kosong)')
+      .addChannelTypes(ChannelType.GuildCategory)
+      .setRequired(false),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('hub_name')
+      .setDescription('Nama voice hub Join-to-Create (opsional)')
+      .setMaxLength(80)
+      .setRequired(false),
+  )
+  .addChannelOption((opt) =>
+    opt
+      .setName('control_channel')
+      .setDescription('Channel kontrol panel Temp Voice (opsional, buat baru jika kosong)')
+      .addChannelTypes(ChannelType.GuildText)
+      .setRequired(false),
+  );
 
 export const setupVerifyCommand: BotCommand = {
   name: 'setup-verify',
@@ -133,6 +161,50 @@ export const setupStatusCommand: BotCommand = {
     await interaction.reply({
       embeds: [formatSetupStatusEmbed(interaction.guild.name, config)],
       flags: MessageFlags.Ephemeral,
+    });
+  },
+};
+
+export const setupVoiceCommand: BotCommand = {
+  name: 'setup-voice',
+  toJSON: () => setupVoiceBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guild || !interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const setupResult = await useCases.manageTempVoice.setupVoiceChannels({
+      guildId: interaction.guildId,
+      everyoneRoleId: interaction.guild.roles.everyone.id,
+      parentId: interaction.options.getChannel('category')?.id ?? null,
+      hubName: interaction.options.getString('hub_name'),
+      controlChannelId: interaction.options.getChannel('control_channel')?.id ?? null,
+    });
+
+    const controlChannel = await interaction.guild.channels.fetch(setupResult.controlChannelId);
+    if (!controlChannel || !controlChannel.isSendable()) {
+      throw new ValidationError('Channel kontrol Temp Voice tidak mendukung pengiriman pesan.');
+    }
+
+    const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+    const panelMsg = await controlChannel.send(
+      formatTempVoiceControlMessage(interaction.guild.name, setupResult.hubChannelId, visuals),
+    );
+
+    await useCases.manageTempVoice.saveConfig({
+      guildId: interaction.guildId,
+      hubChannelId: setupResult.hubChannelId,
+      categoryId: setupResult.categoryId,
+      interfaceChannelId: setupResult.controlChannelId,
+      interfaceMessageId: panelMsg.id,
+    });
+
+    await interaction.editReply({
+      embeds: [
+        formatSuccessEmbed(
+          'Temp Voice Ready',
+          `Hub <#${setupResult.hubChannelId}> (\`${setupResult.hubName}\`) & panel kontrol di <#${setupResult.controlChannelId}> siap digunakan.`,
+        ),
+      ],
     });
   },
 };

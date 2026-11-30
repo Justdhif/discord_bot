@@ -17,12 +17,14 @@ import {
   setupStatsCommand,
   setupStatusCommand,
   setupVerifyCommand,
+  setupVoiceCommand,
 } from './setup.command.js';
 
 export const BOT_COMMANDS: BotCommand[] = [
   setupVerifyCommand,
   setupStatsCommand,
   setupStatusCommand,
+  setupVoiceCommand,
   categoryCommand,
   channelCommand,
   cleanupServerCommand,

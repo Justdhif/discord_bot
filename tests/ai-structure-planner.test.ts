@@ -68,6 +68,10 @@ function createStubGateway(calls: {
     async deleteChannel(_guildId, channelId) {
       calls.deletedChannels?.push(channelId);
     },
+    async getUserVoiceChannelId() {
+      return null;
+    },
+    async moveVoiceMember() {},
     async cleanupChannels() {
       return {
         deletedChannels: 3,

@@ -103,6 +103,7 @@ export class DiscordGuildGateway implements DiscordGateway {
         type: kindType,
         parent: input.parentId ?? undefined,
         topic: input.topic ?? undefined,
+        userLimit: input.userLimit,
         permissionOverwrites: permissionOverwrites.length > 0 ? permissionOverwrites : undefined,
       });
 
@@ -177,6 +178,7 @@ export class DiscordGuildGateway implements DiscordGateway {
       kind: this.channelTypeToKind(channel.type),
       parentId: channel.parentId ?? null,
       topic: 'topic' in channel ? (channel.topic ?? null) : null,
+      userLimit: 'userLimit' in channel ? channel.userLimit : undefined,
       overwrites,
     };
   }
@@ -216,6 +218,7 @@ export class DiscordGuildGateway implements DiscordGateway {
         name: input.name,
         parent: input.parentId === undefined ? undefined : input.parentId,
         topic: input.topic === undefined ? undefined : (input.topic ?? ''),
+        userLimit: input.userLimit,
         permissionOverwrites,
       });
 
@@ -224,6 +227,10 @@ export class DiscordGuildGateway implements DiscordGateway {
         name: updated.name,
         kind: this.channelTypeToKind(updated.type),
         parentId: updated.parentId ?? null,
+        userLimit:
+          'userLimit' in updated && typeof updated.userLimit === 'number'
+            ? updated.userLimit
+            : undefined,
       };
     } catch (error) {
       throw this.mapChannelError(error);
@@ -259,6 +266,25 @@ export class DiscordGuildGateway implements DiscordGateway {
     } catch (error) {
       throw this.mapChannelError(error);
     }
+  }
+
+  async getUserVoiceChannelId(guildId: string, userId: string): Promise<string | null> {
+    const guild = await this.fetchGuild(guildId);
+    const cached = guild.voiceStates.cache.get(userId);
+    if (cached) return cached.channelId ?? null;
+    const member = await guild.members.fetch(userId).catch(() => null);
+    return member?.voice.channelId ?? null;
+  }
+
+  async moveVoiceMember(guildId: string, userId: string, channelId: string | null): Promise<void> {
+    const guild = await this.fetchGuild(guildId);
+    const member =
+      guild.members.cache.get(userId) ??
+      (await guild.members.fetch(userId).catch(() => null));
+    if (!member) {
+      throw new NotFoundError('Member tidak ditemukan di server ini.');
+    }
+    await member.voice.setChannel(channelId);
   }
 
   private channelTypeToKind(type: ChannelType): ChannelKind {

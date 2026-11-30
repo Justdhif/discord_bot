@@ -71,5 +71,19 @@ export async function ensurePgSchema(pool: Pool): Promise<void> {
       activity_type TEXT,
       activity_text TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS temp_voice_configs (
+      guild_id TEXT PRIMARY KEY,
+      hub_channel_id TEXT NOT NULL,
+      category_id TEXT,
+      interface_channel_id TEXT NOT NULL,
+      interface_message_id TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS temp_voice_rooms (
+      channel_id TEXT PRIMARY KEY,
+      guild_id TEXT NOT NULL,
+      owner_id TEXT NOT NULL
+    );
   `);
 }

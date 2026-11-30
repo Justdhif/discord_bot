@@ -6,6 +6,7 @@ import { ManageBotProfileUseCase } from './application/use-cases/manage-bot-prof
 import { ManageChannelsUseCase } from './application/use-cases/manage-channels.use-case.js';
 import { ManageInvitesUseCase } from './application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from './application/use-cases/manage-roles.use-case.js';
+import { ManageTempVoiceUseCase } from './application/use-cases/manage-temp-voice.use-case.js';
 import { ModerateMemberUseCase } from './application/use-cases/moderate-member.use-case.js';
 import { VerifyMemberUseCase } from './application/use-cases/verify-member.use-case.js';
 import { FallbackStructurePlanner } from './infrastructure/ai/fallback-structure-planner.js';
@@ -24,6 +25,7 @@ import { PgGuildConfigRepository } from './infrastructure/persistence/pg-guild-c
 import { PgInviteRepository } from './infrastructure/persistence/pg-invite.repository.js';
 import { PgLevelingRepository } from './infrastructure/persistence/pg-leveling.repository.js';
 import { PgSelfRoleRepository } from './infrastructure/persistence/pg-self-role.repository.js';
+import { PgTempVoiceRepository } from './infrastructure/persistence/pg-temp-voice.repository.js';
 import { registerSlashCommands } from './presentation/commands/command-registry.js';
 import type { AppUseCases } from './presentation/commands/command-types.js';
 import { registerEvents } from './presentation/events/register-events.js';
@@ -39,6 +41,7 @@ async function bootstrap(): Promise<void> {
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.GuildInvites,
+      GatewayIntentBits.GuildVoiceStates,
     ],
   });
 
@@ -47,6 +50,7 @@ async function bootstrap(): Promise<void> {
   const inviteRepo = new PgInviteRepository(pool);
   const selfRoleRepo = new PgSelfRoleRepository(pool);
   const botPresenceRepo = new PgBotPresenceRepository(pool);
+  const tempVoiceRepo = new PgTempVoiceRepository(pool);
 
   const gateway = new DiscordGuildGateway(client);
   const inviteCache = new InviteCache();
@@ -71,6 +75,7 @@ async function bootstrap(): Promise<void> {
     manageChannels: new ManageChannelsUseCase(gateway, structurePlanner),
     moderateMember: new ModerateMemberUseCase(gateway),
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
+    manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
     embedGifUrl: env.embedGifUrl,
   };

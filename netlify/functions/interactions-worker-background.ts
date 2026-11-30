@@ -10,6 +10,7 @@ import { ManageBotProfileUseCase } from '../../src/application/use-cases/manage-
 import { ManageChannelsUseCase } from '../../src/application/use-cases/manage-channels.use-case.js';
 import { ManageInvitesUseCase } from '../../src/application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from '../../src/application/use-cases/manage-roles.use-case.js';
+import { ManageTempVoiceUseCase } from '../../src/application/use-cases/manage-temp-voice.use-case.js';
 import { ModerateMemberUseCase } from '../../src/application/use-cases/moderate-member.use-case.js';
 import { VerifyMemberUseCase } from '../../src/application/use-cases/verify-member.use-case.js';
 import type { BannerRenderer } from '../../src/domain/services/banner-renderer.js';
@@ -27,6 +28,7 @@ import { PgGuildConfigRepository } from '../../src/infrastructure/persistence/pg
 import { PgInviteRepository } from '../../src/infrastructure/persistence/pg-invite.repository.js';
 import { PgLevelingRepository } from '../../src/infrastructure/persistence/pg-leveling.repository.js';
 import { PgSelfRoleRepository } from '../../src/infrastructure/persistence/pg-self-role.repository.js';
+import { PgTempVoiceRepository } from '../../src/infrastructure/persistence/pg-temp-voice.repository.js';
 import type { AppUseCases } from '../../src/presentation/commands/command-types.js';
 import {
   executeHttpInteraction,
@@ -92,6 +94,7 @@ export default async function handler(req: Request): Promise<Response> {
   const inviteRepo = new PgInviteRepository(pool);
   const selfRoleRepo = new PgSelfRoleRepository(pool);
   const botPresenceRepo = new PgBotPresenceRepository(pool);
+  const tempVoiceRepo = new PgTempVoiceRepository(pool);
 
   const structurePlanner = new FallbackStructurePlanner([
     new GroqStructurePlanner(env.groqApiKey, env.groqModel),
@@ -113,6 +116,7 @@ export default async function handler(req: Request): Promise<Response> {
     manageChannels: new ManageChannelsUseCase(gateway, structurePlanner),
     moderateMember: new ModerateMemberUseCase(gateway),
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
+    manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
     embedGifUrl: env.embedGifUrl,
   };

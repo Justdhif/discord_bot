@@ -4,6 +4,7 @@ import {
   type APIGuildMember,
   type APIRole,
   type APIUser,
+  type APIVoiceState,
   ChannelType,
   DiscordAPIError,
   PermissionFlagsBits,
@@ -119,6 +120,7 @@ export class DiscordRestGateway implements DiscordGateway {
           type: channelType,
           parent_id: input.parentId ?? undefined,
           topic: input.topic ?? undefined,
+          user_limit: input.userLimit,
           permission_overwrites:
             permissionOverwrites.length > 0 ? permissionOverwrites : undefined,
         },
@@ -195,6 +197,7 @@ export class DiscordRestGateway implements DiscordGateway {
       kind: this.channelTypeToKind(channel.type),
       parentId: 'parent_id' in channel ? (channel.parent_id ?? null) : null,
       topic: 'topic' in channel ? (channel.topic ?? null) : null,
+      userLimit: 'user_limit' in channel ? (channel.user_limit ?? 0) : undefined,
       overwrites,
     };
   }
@@ -227,6 +230,7 @@ export class DiscordRestGateway implements DiscordGateway {
     if (input.name !== undefined) body.name = input.name;
     if (input.parentId !== undefined) body.parent_id = input.parentId;
     if (input.topic !== undefined) body.topic = input.topic ?? '';
+    if (input.userLimit !== undefined) body.user_limit = input.userLimit;
     if (permissionOverwrites !== undefined) body.permission_overwrites = permissionOverwrites;
 
     try {
@@ -239,6 +243,7 @@ export class DiscordRestGateway implements DiscordGateway {
         name: updated.name ?? input.name ?? 'channel',
         kind: this.channelTypeToKind(updated.type),
         parentId: 'parent_id' in updated ? (updated.parent_id ?? null) : null,
+        userLimit: 'user_limit' in updated ? (updated.user_limit ?? 0) : undefined,
       };
     } catch (error) {
       throw this.mapChannelError(error);
@@ -270,6 +275,19 @@ export class DiscordRestGateway implements DiscordGateway {
     } catch (error) {
       throw this.mapChannelError(error);
     }
+  }
+
+  async getUserVoiceChannelId(guildId: string, userId: string): Promise<string | null> {
+    const state = (await this.rest
+      .get(Routes.guildVoiceState(guildId, userId))
+      .catch(() => null)) as APIVoiceState | null;
+    return state?.channel_id ?? null;
+  }
+
+  async moveVoiceMember(guildId: string, userId: string, channelId: string | null): Promise<void> {
+    await this.rest.patch(Routes.guildMember(guildId, userId), {
+      body: { channel_id: channelId },
+    });
   }
 
   private channelTypeToKind(type: ChannelType): ChannelKind {

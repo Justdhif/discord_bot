@@ -16,6 +16,7 @@ export interface CreateChannelInput {
   kind: ChannelKind;
   parentId: string | null;
   topic: string | null;
+  userLimit?: number;
   overwrites: PermissionOverwriteSpec[];
 }
 
@@ -25,6 +26,7 @@ export interface EditChannelInput {
   name?: string;
   parentId?: string | null;
   topic?: string | null;
+  userLimit?: number;
   overwrites?: PermissionOverwriteSpec[];
 }
 
@@ -34,6 +36,7 @@ export interface CreatedChannelResult {
   kind: ChannelKind;
   parentId: string | null;
   topic?: string | null;
+  userLimit?: number;
   overwrites?: PermissionOverwriteSpec[];
 }
 
@@ -136,6 +139,8 @@ export interface DiscordGateway {
   getChannelSummary(guildId: string, channelId: string): Promise<CreatedChannelResult>;
   editChannel(input: EditChannelInput): Promise<CreatedChannelResult>;
   deleteChannel(guildId: string, channelId: string): Promise<void>;
+  getUserVoiceChannelId(guildId: string, userId: string): Promise<string | null>;
+  moveVoiceMember(guildId: string, userId: string, channelId: string | null): Promise<void>;
   cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult>;
   createRole(input: CreateRoleInput): Promise<CreatedRoleResult>;
   editRole(input: EditRoleInput): Promise<CreatedRoleResult>;

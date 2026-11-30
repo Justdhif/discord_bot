@@ -41,6 +41,7 @@ import {
   formatServerStatsEmbed,
   formatSetupStatusEmbed,
   formatStatsBuilderMessage,
+  formatTempVoiceControlMessage,
   SELF_ROLE_BUTTON_PREFIX,
   SELF_ROLE_SELECT_ID,
   STATS_BUILDER_PREFIX,
@@ -68,6 +69,13 @@ import {
   handleStatsBuilderComponent,
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
+import {
+  buildTempVoiceModal,
+  handleTempVoiceComponent,
+  handleTempVoiceModalSubmit,
+  isTempVoiceModalTrigger,
+  TEMP_VOICE_PREFIX,
+} from '../helpers/temp-voice-handler.js';
 import {
   type PublicEmbedVisuals,
   resolveMemberRoleVisuals,
@@ -218,6 +226,28 @@ export function tryExecuteFastHttpInteraction(
           data: {
             embeds: outcome.embeds.map((e) => e.toJSON()),
             components: outcome.components.map((c) => c.toJSON()),
+          },
+        };
+      }
+    }
+
+    if (
+      interaction.type === InteractionType.MessageComponent &&
+      isTempVoiceModalTrigger(interaction.data?.custom_id ?? '')
+    ) {
+      const userId = interaction.member?.user.id ?? interaction.user?.id;
+      if (!interaction.guild_id || !userId) {
+        throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
+      }
+      const modal = buildTempVoiceModal(interaction.data.custom_id);
+      if (modal) {
+        const modalJson = modal.toJSON();
+        return {
+          type: InteractionResponseType.Modal,
+          data: {
+            custom_id: modalJson.custom_id,
+            title: modalJson.title,
+            components: modalJson.components,
           },
         };
       }
@@ -511,6 +541,40 @@ async function handleChatCommand(
     return { embeds: [formatSetupStatusEmbed(guildInfo.name, config).toJSON()] };
   }
 
+  if (commandName === 'setup-voice') {
+    const [guildInfo, setupResult] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
+      useCases.manageTempVoice.setupVoiceChannels({
+        guildId,
+        everyoneRoleId: guildId,
+        parentId: options.getSnowflake('category'),
+        hubName: options.getString('hub_name'),
+        controlChannelId: options.getSnowflake('control_channel'),
+      }),
+    ]);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
+    const sent = await sendChannelPayload(
+      rest,
+      setupResult.controlChannelId,
+      formatTempVoiceControlMessage(guildInfo.name, setupResult.hubChannelId, visuals),
+    );
+    await useCases.manageTempVoice.saveConfig({
+      guildId,
+      hubChannelId: setupResult.hubChannelId,
+      categoryId: setupResult.categoryId,
+      interfaceChannelId: setupResult.controlChannelId,
+      interfaceMessageId: sent.id,
+    });
+    return {
+      embeds: [
+        formatSuccessEmbed(
+          'Temp Voice Ready',
+          `Hub <#${setupResult.hubChannelId}> (\`${setupResult.hubName}\`) & panel kontrol di <#${setupResult.controlChannelId}> siap digunakan.`,
+        ).toJSON(),
+      ],
+    };
+  }
+
   if (commandName in COMMAND_TO_MGMT_ENTITY) {
     const panel = buildManageHubPanel(COMMAND_TO_MGMT_ENTITY[commandName]!, member.user.id);
     return {
@@ -684,6 +748,17 @@ async function handleComponentInteraction(
     return { embeds: result.embeds.map((e) => e.toJSON()) };
   }
 
+  if (customId.startsWith(TEMP_VOICE_PREFIX)) {
+    const result = await handleTempVoiceComponent({
+      guildId,
+      everyoneRoleId: guildId,
+      actorId: userId,
+      customId,
+      useCases: runtime.useCases,
+    });
+    return { embeds: result.embeds.map((e) => e.toJSON()) };
+  }
+
   if (customId.startsWith(STATS_BUILDER_PREFIX)) {
     const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
     const values = 'values' in interaction.data ? interaction.data.values : [];
@@ -773,6 +848,18 @@ export async function executeHttpInteraction(
       if (!guildId || !userId) {
         throw new ValidationError('Form ini hanya dapat digunakan di dalam server.');
       }
+      if (modal.data.custom_id.startsWith(TEMP_VOICE_PREFIX)) {
+        const result = await handleTempVoiceModalSubmit({
+          guildId,
+          everyoneRoleId: guildId,
+          actorId: userId,
+          customId: modal.data.custom_id,
+          data: extractModalData(modal),
+          useCases: runtime.useCases,
+        });
+        return { embeds: result.embeds.map((e) => e.toJSON()) };
+      }
+
       if (!modal.data.custom_id.startsWith(MGMT_PREFIX)) {
         throw new ValidationError('Form interaksi tidak dikenali.');
       }

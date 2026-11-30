@@ -31,6 +31,13 @@ import {
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
 import {
+  buildTempVoiceModal,
+  handleTempVoiceComponent,
+  handleTempVoiceModalSubmit,
+  isTempVoiceModalTrigger,
+  TEMP_VOICE_PREFIX,
+} from '../helpers/temp-voice-handler.js';
+import {
   formatErrorEmbed,
   formatSuccessEmbed,
 } from '../formatters/common.formatter.js';
@@ -225,6 +232,35 @@ export function registerEvents(
     }
   });
 
+  client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+    try {
+      if (oldState.member?.user.bot || newState.member?.user.bot) return;
+
+      if (oldState.channelId && oldState.channelId !== newState.channelId) {
+        const humansLeft = oldState.channel?.members.filter((m) => !m.user.bot).size ?? 0;
+        if (humansLeft === 0) {
+          await useCases.manageTempVoice.cleanupRoomIfManaged(
+            oldState.guild.id,
+            oldState.channelId,
+          );
+        }
+      }
+
+      if (newState.channelId && newState.channelId !== oldState.channelId) {
+        const config = await useCases.manageTempVoice.getConfig(newState.guild.id);
+        if (config && newState.channelId === config.hubChannelId) {
+          await useCases.manageTempVoice.handleMemberJoinedHub({
+            guildId: newState.guild.id,
+            userId: newState.id,
+            displayName: newState.member?.displayName ?? newState.member?.user.username ?? 'Voice',
+          });
+        }
+      }
+    } catch (error) {
+      console.error('VoiceStateUpdate error:', error);
+    }
+  });
+
   client.on(Events.InteractionCreate, async (interaction) => {
     try {
       if (interaction.isChatInputCommand()) {
@@ -315,6 +351,42 @@ export function registerEvents(
           everyoneRoleId: interaction.guild.roles.everyone.id,
           actorId: interaction.user.id,
           memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          data: extractModalData(interaction),
+          useCases,
+        });
+        await interaction.editReply({ embeds: result.embeds });
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId.startsWith(TEMP_VOICE_PREFIX)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        if (isTempVoiceModalTrigger(interaction.customId)) {
+          const modal = buildTempVoiceModal(interaction.customId);
+          if (modal) {
+            await interaction.showModal(modal);
+            return;
+          }
+        }
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const result = await handleTempVoiceComponent({
+          guildId: interaction.guildId,
+          everyoneRoleId: interaction.guild.roles.everyone.id,
+          actorId: interaction.user.id,
+          customId: interaction.customId,
+          useCases,
+        });
+        await interaction.editReply({ embeds: result.embeds });
+        return;
+      }
+
+      if (interaction.isModalSubmit() && interaction.customId.startsWith(TEMP_VOICE_PREFIX)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const result = await handleTempVoiceModalSubmit({
+          guildId: interaction.guildId,
+          everyoneRoleId: interaction.guild.roles.everyone.id,
+          actorId: interaction.user.id,
           customId: interaction.customId,
           data: extractModalData(interaction),
           useCases,

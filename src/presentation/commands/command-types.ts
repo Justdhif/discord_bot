@@ -10,6 +10,7 @@ import type { ManageBotProfileUseCase } from '../../application/use-cases/manage
 import type { ManageChannelsUseCase } from '../../application/use-cases/manage-channels.use-case.js';
 import type { ManageInvitesUseCase } from '../../application/use-cases/manage-invites.use-case.js';
 import type { ManageRolesUseCase } from '../../application/use-cases/manage-roles.use-case.js';
+import type { ManageTempVoiceUseCase } from '../../application/use-cases/manage-temp-voice.use-case.js';
 import type { ModerateMemberUseCase } from '../../application/use-cases/moderate-member.use-case.js';
 import type { VerifyMemberUseCase } from '../../application/use-cases/verify-member.use-case.js';
 
@@ -21,6 +22,7 @@ export interface AppUseCases {
   verifyMember: VerifyMemberUseCase;
   manageRoles: ManageRolesUseCase;
   manageChannels: ManageChannelsUseCase;
+  manageTempVoice: ManageTempVoiceUseCase;
   moderateMember: ModerateMemberUseCase;
   manageBotProfile: ManageBotProfileUseCase;
   accessPolicy: CommandAccessPolicy;

@@ -6,6 +6,7 @@ export const COMMAND_REQUIRED_PERMISSIONS: Record<string, bigint> = {
   'setup-verify': PermissionFlagsBits.ManageGuild,
   'setup-stats': PermissionFlagsBits.ManageGuild,
   'setup-status': PermissionFlagsBits.ManageGuild,
+  'setup-voice': PermissionFlagsBits.ManageChannels,
   'server-stats': PermissionFlagsBits.ManageGuild,
   category: PermissionFlagsBits.ManageChannels,
   channel: PermissionFlagsBits.ManageChannels,
