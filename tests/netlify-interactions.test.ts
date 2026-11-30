@@ -152,7 +152,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     const fastSetup = tryExecuteFastHttpInteraction(adminInteraction, useCases.accessPolicy);
     assert.equal(fastSetup?.type, InteractionResponseType.ChannelMessageWithSource);
     assert.equal(fastSetup?.data.flags, MessageFlags.Ephemeral);
-    assert.equal(fastSetup?.data.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
+    assert.equal(fastSetup?.data.embeds?.[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
 
     const okRes = await executeHttpInteraction(adminInteraction, { rest, useCases });
     assert.equal(okRes.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
@@ -188,7 +188,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     );
     const fastRoleUpdate = tryExecuteFastHttpInteraction(roleSelectInteraction, useCases.accessPolicy);
     assert.equal(fastRoleUpdate?.type, InteractionResponseType.UpdateMessage);
-    assert.ok(fastRoleUpdate?.data.embeds[0]?.description?.includes('<@&777777777777777777>'));
+    assert.ok(fastRoleUpdate?.data.embeds?.[0]?.description?.includes('<@&777777777777777777>'));
 
     const updatedBuilder = await executeHttpInteraction(roleSelectInteraction, { rest, useCases });
     assert.equal(updatedBuilder.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
@@ -314,5 +314,147 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(embed.author?.icon_url, emojiToTwemojiUrl('👑'));
     assert.equal(embed.color, 0xf59e0b);
     assert.ok(embed.description?.includes('<@123456>'));
+  });
+
+  it('handles interactive /category, /channel, and /role hub flows, modals, and actions', async () => {
+    const policy = { allowedUserIds: new Set<string>() };
+    const rest = {} as never;
+    const recorded: {
+      editedSyncInput: Record<string, unknown> | null;
+      createdRoleInput: Record<string, unknown> | null;
+    } = {
+      editedSyncInput: null,
+      createdRoleInput: null,
+    };
+
+    const useCases = {
+      accessPolicy: policy,
+      manageChannels: {
+        async edit(input: Record<string, unknown>) {
+          recorded.editedSyncInput = input;
+          return {
+            channel: {
+              channelId: String(input.channelId),
+              name: '「💬」│general・chat',
+              kind: 'text',
+              parentId: 'cat-1',
+            },
+            reasoning: 'Permission channel disinkronkan langsung.',
+          };
+        },
+      },
+      manageRoles: {
+        async createRoles(input: Record<string, unknown>) {
+          recorded.createdRoleInput = input;
+          return {
+            roles: [
+              {
+                roleId: 'role-1',
+                name: '💎│vip member',
+                permissions: ['ViewChannel'],
+                colorHex: 0xa855f7,
+              },
+            ],
+            reasonings: [],
+          };
+        },
+      },
+    } as unknown as AppUseCases;
+
+    const categoryCmd = {
+      id: 'i-cat',
+      application_id: 'app-1',
+      token: 'tok-cat',
+      version: 1,
+      type: InteractionType.ApplicationCommand,
+      guild_id: 'g1',
+      channel_id: 'ch1',
+      member: {
+        permissions: PermissionFlagsBits.ManageChannels.toString(),
+        user: { id: 'u1', username: 'owner', discriminator: '0', avatar: null },
+      },
+      data: { id: 'c-cat', name: 'category', type: 1 },
+    } as unknown as APIInteraction;
+
+    const hubRes = tryExecuteFastHttpInteraction(categoryCmd, policy);
+    assert.equal(hubRes?.type, InteractionResponseType.ChannelMessageWithSource);
+    assert.equal(hubRes?.data.flags, MessageFlags.Ephemeral);
+    assert.equal(hubRes?.data.components?.length, 1);
+
+    const clickCreateCat = {
+      id: 'i-cat-c',
+      application_id: 'app-1',
+      token: 'tok-cat-c',
+      version: 1,
+      type: InteractionType.MessageComponent,
+      guild_id: 'g1',
+      channel_id: 'ch1',
+      member: {
+        permissions: PermissionFlagsBits.ManageChannels.toString(),
+        user: { id: 'u1', username: 'owner', discriminator: '0', avatar: null },
+      },
+      data: { component_type: 2, custom_id: 'm:cat:go:c:u1' },
+    } as unknown as APIInteraction;
+
+    const modalRes = tryExecuteFastHttpInteraction(clickCreateCat, policy);
+    assert.equal(modalRes?.type, InteractionResponseType.Modal);
+    assert.equal(modalRes?.data.custom_id, 'm:cat:m:c:0:0:0');
+
+    const pickChannelRes = tryExecuteFastHttpInteraction(
+      {
+        ...clickCreateCat,
+        data: { component_type: 8, custom_id: 'm:ch:st:e:u1:0:0', values: ['ch-99'] },
+      } as unknown as APIInteraction,
+      policy,
+    );
+    assert.equal(pickChannelRes?.type, InteractionResponseType.UpdateMessage);
+
+    const syncExecRes = await executeHttpInteraction(
+      {
+        ...clickCreateCat,
+        data: { component_type: 2, custom_id: 'm:ch:do:s:u1:ch-99:cat-1' },
+      } as unknown as APIInteraction,
+      { rest, useCases },
+    );
+    assert.equal(recorded.editedSyncInput?.channelId, 'ch-99');
+    assert.equal(recorded.editedSyncInput?.syncCategory, true);
+    assert.equal(syncExecRes.embeds[0]?.title, heading(GLYPHS.check, 'Channel Updated'));
+
+    const roleModalSubmit = {
+      id: 'i-rl-m',
+      application_id: 'app-1',
+      token: 'tok-rl-m',
+      version: 1,
+      type: InteractionType.ModalSubmit,
+      guild_id: 'g1',
+      channel_id: 'ch1',
+      member: {
+        permissions: PermissionFlagsBits.ManageRoles.toString(),
+        user: { id: 'u1', username: 'owner', discriminator: '0', avatar: null },
+      },
+      data: {
+        custom_id: 'm:rl:m:c:0',
+        components: [
+          { type: 1, components: [{ type: 4, custom_id: 'name', value: 'vip member' }] },
+          { type: 1, components: [{ type: 4, custom_id: 'emoji', value: '💎' }] },
+          { type: 1, components: [{ type: 4, custom_id: 'permissions', value: 'ViewChannel' }] },
+          { type: 1, components: [{ type: 4, custom_id: 'color', value: '#A855F7, hoist, mentionable' }] },
+        ],
+      },
+    } as unknown as APIInteraction;
+
+    assert.equal(
+      resolveInitialHttpAck(roleModalSubmit).type,
+      InteractionResponseType.DeferredChannelMessageWithSource,
+    );
+    assert.equal(isEphemeralHttpInteraction(roleModalSubmit), true);
+
+    const roleCreatedRes = await executeHttpInteraction(roleModalSubmit, { rest, useCases });
+    assert.equal(recorded.createdRoleInput?.name, 'vip member');
+    assert.equal(recorded.createdRoleInput?.emoji, '💎');
+    assert.equal(recorded.createdRoleInput?.colorRaw, '#A855F7');
+    assert.equal(recorded.createdRoleInput?.hoist, true);
+    assert.equal(recorded.createdRoleInput?.mentionable, true);
+    assert.equal(roleCreatedRes.embeds[0]?.title, heading(GLYPHS.check, 'Role Created'));
   });
 });

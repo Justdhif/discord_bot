@@ -4,6 +4,7 @@ import {
   type APIGuild,
   type APIInteraction,
   type APIMessageComponentInteraction,
+  type APIModalSubmitInteraction,
   type APIRole,
   type APIUser,
   ComponentType,
@@ -18,7 +19,6 @@ import {
   assertCommandAllowed,
   type CommandAccessPolicy,
 } from '../../application/validation/command-access.js';
-import type { ChannelPreset } from '../../application/validation/permission-parser.js';
 import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats-metrics.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import {
@@ -26,7 +26,6 @@ import {
   ValidationError,
 } from '../../domain/errors/domain-error.js';
 import type {
-  ChannelKind,
   CleanupScope,
   ServerStatMetric,
 } from '../../domain/services/discord-gateway.js';
@@ -37,11 +36,6 @@ import {
 import type { AppUseCases } from '../commands/command-types.js';
 import {
   formatCleanupResultEmbed,
-  formatCreatedChannelsEmbed,
-  formatCreatedRolesEmbed,
-  formatDeletedTargetEmbed,
-  formatEditedChannelEmbed,
-  formatEditedRoleEmbed,
   formatKickEmbed,
   formatSelfRolePanelMessage,
   formatServerStatsEmbed,
@@ -59,6 +53,16 @@ import {
   formatVerifyPanelMessage,
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
+import {
+  buildManageHubPanel,
+  extractModalFields,
+  handleManageExecuteComponent,
+  handleManageModalSubmit,
+  isManageFastComponent,
+  MGMT_PREFIX,
+  type MgmtEntity,
+  tryHandleManageFastInteraction,
+} from '../helpers/manage-hub-handler.js';
 import {
   applyStatsBuilderUiSelection,
   handleStatsBuilderComponent,
@@ -91,18 +95,54 @@ function readGuildLabelFromMessage(interaction: APIInteraction): string {
   return 'Server Stats';
 }
 
+const COMMAND_TO_MGMT_ENTITY: Record<string, MgmtEntity> = {
+  category: 'cat',
+  channel: 'ch',
+  role: 'rl',
+};
+
 export function tryExecuteFastHttpInteraction(
   interaction: APIInteraction,
   policy: CommandAccessPolicy,
 ): {
   type: InteractionResponseType;
   data: {
-    embeds: Array<ReturnType<EmbedBuilder['toJSON']>>;
+    embeds?: Array<ReturnType<EmbedBuilder['toJSON']>>;
     components?: unknown[];
     flags?: number;
+    custom_id?: string;
+    title?: string;
   };
 } | null {
   try {
+    if (
+      interaction.type === InteractionType.ApplicationCommand &&
+      interaction.data.name in COMMAND_TO_MGMT_ENTITY
+    ) {
+      const entity = COMMAND_TO_MGMT_ENTITY[interaction.data.name]!;
+      const guildId = interaction.guild_id;
+      const member = interaction.member;
+      if (!guildId || !member) {
+        throw new ValidationError('Command ini hanya dapat dijalankan di dalam server.');
+      }
+      assertCommandAllowed({
+        userId: member.user.id,
+        memberPermissionBits: member.permissions ? BigInt(member.permissions) : null,
+        requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS[interaction.data.name] ?? null,
+        policy,
+      });
+
+      const panel = buildManageHubPanel(entity, member.user.id);
+      return {
+        type: InteractionResponseType.ChannelMessageWithSource,
+        data: {
+          embeds: panel.embeds.map((e) => e.toJSON()),
+          components: panel.components.map((c) => c.toJSON()),
+          flags: MessageFlags.Ephemeral,
+        },
+      };
+    }
+
     if (
       interaction.type === InteractionType.ApplicationCommand &&
       interaction.data.name === 'setup-stats'
@@ -140,6 +180,47 @@ export function tryExecuteFastHttpInteraction(
           flags: MessageFlags.Ephemeral,
         },
       };
+    }
+
+    if (
+      interaction.type === InteractionType.MessageComponent &&
+      isManageFastComponent(interaction.data?.custom_id ?? '')
+    ) {
+      const userId = interaction.member?.user.id ?? interaction.user?.id;
+      if (!interaction.guild_id || !userId) {
+        throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
+      }
+      const values = 'values' in interaction.data ? interaction.data.values : [];
+      const memberPerms = interaction.member?.permissions
+        ? BigInt(interaction.member.permissions)
+        : null;
+      const outcome = tryHandleManageFastInteraction({
+        actorId: userId,
+        memberPermissionBits: memberPerms,
+        customId: interaction.data.custom_id,
+        values,
+        policy,
+      });
+      if (outcome?.kind === 'modal') {
+        const modalJson = outcome.modal.toJSON();
+        return {
+          type: InteractionResponseType.Modal,
+          data: {
+            custom_id: modalJson.custom_id,
+            title: modalJson.title,
+            components: modalJson.components,
+          },
+        };
+      }
+      if (outcome?.kind === 'update') {
+        return {
+          type: InteractionResponseType.UpdateMessage,
+          data: {
+            embeds: outcome.embeds.map((e) => e.toJSON()),
+            components: outcome.components.map((c) => c.toJSON()),
+          },
+        };
+      }
     }
 
     if (
@@ -430,67 +511,11 @@ async function handleChatCommand(
     return { embeds: [formatSetupStatusEmbed(guildInfo.name, config).toJSON()] };
   }
 
-  if (commandName === 'create-category' || commandName === 'create-channel') {
-    const isCategory = commandName === 'create-category';
-    const { channels, reasonings } = await useCases.manageChannels.create({
-      guildId,
-      everyoneRoleId: guildId,
-      descriptionPrompt: options.getString('deskripsi'),
-      name: options.getString('name'),
-      kind: isCategory ? 'category' : (options.getString('type') as ChannelKind | null),
-      isCategory,
-      parentId: isCategory ? null : options.getSnowflake('category'),
-      topic: isCategory ? null : options.getString('topic'),
-      preset: options.getString('preset') as ChannelPreset | null,
-      targetRoleId: options.getSnowflake('target_role'),
-      allowRaw: options.getString('allow'),
-      denyRaw: options.getString('deny'),
-    });
-    return { embeds: [formatCreatedChannelsEmbed(channels, reasonings).toJSON()] };
-  }
-
-  if (commandName === 'edit-category' || commandName === 'edit-channel') {
-    const isCategory = commandName === 'edit-category';
-    const { channel, reasoning } = await useCases.manageChannels.edit({
-      guildId,
-      channelId: options.getRequiredSnowflake(isCategory ? 'category' : 'channel'),
-      everyoneRoleId: guildId,
-      isCategory,
-      descriptionPrompt: options.getString('deskripsi'),
-      name: options.getString('name'),
-      emoji: isCategory ? null : options.getString('emoji'),
-      parentId: isCategory ? null : options.getSnowflake('category'),
-      removeCategory: isCategory ? false : (options.getBoolean('remove_category') ?? false),
-      syncCategory: isCategory ? false : (options.getBoolean('sync_category') ?? false),
-      topic: isCategory ? null : options.getString('topic'),
-      preset: options.getString('preset') as ChannelPreset | null,
-      targetRoleId: options.getSnowflake('target_role'),
-      allowRaw: options.getString('allow'),
-      denyRaw: options.getString('deny'),
-    });
-    return { embeds: [formatEditedChannelEmbed(channel, reasoning).toJSON()] };
-  }
-
-  if (commandName === 'delete-category' || commandName === 'delete-channel') {
-    const isCategory = commandName === 'delete-category';
-    const deleted = await useCases.manageChannels.deleteChannel({
-      guildId,
-      channelId: options.getRequiredSnowflake(isCategory ? 'category' : 'channel'),
-      isCategory,
-      currentChannelId: interaction.channel_id ?? null,
-    });
+  if (commandName in COMMAND_TO_MGMT_ENTITY) {
+    const panel = buildManageHubPanel(COMMAND_TO_MGMT_ENTITY[commandName]!, member.user.id);
     return {
-      embeds: [
-        formatDeletedTargetEmbed({
-          title: isCategory ? 'Category Deleted' : 'Channel Deleted',
-          badgeLabel: isCategory ? 'category' : deleted.kind,
-          name: deleted.name,
-          targetId: deleted.channelId,
-          note: isCategory
-            ? 'Category berhasil dihapus permanen.'
-            : 'Channel berhasil dihapus permanen.',
-        }).toJSON(),
-      ],
+      embeds: panel.embeds.map((e) => e.toJSON()),
+      components: panel.components.map((c) => c.toJSON()),
     };
   }
 
@@ -504,53 +529,6 @@ async function handleChatCommand(
       confirm: options.getBoolean('confirm') ?? false,
     });
     return { embeds: [formatCleanupResultEmbed(result).toJSON()] };
-  }
-
-  if (commandName === 'create-role') {
-    const { roles, reasonings } = await useCases.manageRoles.createRoles({
-      guildId,
-      descriptionPrompt: options.getString('deskripsi'),
-      name: options.getString('name'),
-      emoji: options.getString('emoji'),
-      permissionsRaw: options.getString('permissions'),
-      colorRaw: options.getString('color'),
-      hoist: options.getBoolean('hoist'),
-      mentionable: options.getBoolean('mentionable'),
-    });
-    return { embeds: [formatCreatedRolesEmbed(roles, reasonings).toJSON()] };
-  }
-
-  if (commandName === 'edit-role') {
-    const { role, reasoning } = await useCases.manageRoles.editRole({
-      guildId,
-      roleId: options.getRequiredSnowflake('role'),
-      descriptionPrompt: options.getString('deskripsi'),
-      name: options.getString('name'),
-      emoji: options.getString('emoji'),
-      permissionsRaw: options.getString('permissions'),
-      colorRaw: options.getString('color'),
-      hoist: options.getBoolean('hoist'),
-      mentionable: options.getBoolean('mentionable'),
-    });
-    return { embeds: [formatEditedRoleEmbed(role, reasoning).toJSON()] };
-  }
-
-  if (commandName === 'delete-role') {
-    const deleted = await useCases.manageRoles.deleteRole(
-      guildId,
-      options.getRequiredSnowflake('role'),
-    );
-    return {
-      embeds: [
-        formatDeletedTargetEmbed({
-          title: 'Role Deleted',
-          badgeLabel: 'role manager',
-          name: deleted.name,
-          targetId: deleted.roleId,
-          note: 'Role berhasil dihapus permanen dari server.',
-        }).toJSON(),
-      ],
-    };
   }
 
   if (commandName === 'give-role' || commandName === 'take-role') {
@@ -674,6 +652,39 @@ async function handleComponentInteraction(
   }
 
   const customId = interaction.data.custom_id;
+  if (customId.startsWith(MGMT_PREFIX)) {
+    const memberPerms = interaction.member?.permissions
+      ? BigInt(interaction.member.permissions)
+      : null;
+    if (isManageFastComponent(customId)) {
+      const values = 'values' in interaction.data ? interaction.data.values : [];
+      const fast = tryHandleManageFastInteraction({
+        actorId: userId,
+        memberPermissionBits: memberPerms,
+        customId,
+        values,
+        policy: runtime.useCases.accessPolicy,
+      });
+      if (fast?.kind === 'update') {
+        return {
+          embeds: fast.embeds.map((e) => e.toJSON()),
+          components: fast.components.map((c) => c.toJSON()),
+        };
+      }
+    }
+
+    const result = await handleManageExecuteComponent({
+      guildId,
+      channelId: interaction.channel_id ?? null,
+      everyoneRoleId: guildId,
+      actorId: userId,
+      memberPermissionBits: memberPerms,
+      customId,
+      useCases: runtime.useCases,
+    });
+    return { embeds: result.embeds.map((e) => e.toJSON()) };
+  }
+
   if (customId.startsWith(STATS_BUILDER_PREFIX)) {
     const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
     const values = 'values' in interaction.data ? interaction.data.values : [];
@@ -754,6 +765,29 @@ export async function executeHttpInteraction(
 
     if (interaction.type === InteractionType.MessageComponent) {
       return await handleComponentInteraction(interaction, runtime);
+    }
+
+    if (interaction.type === InteractionType.ModalSubmit) {
+      const modal = interaction as APIModalSubmitInteraction;
+      const guildId = modal.guild_id;
+      const userId = modal.member?.user.id ?? modal.user?.id;
+      if (!guildId || !userId) {
+        throw new ValidationError('Form ini hanya dapat digunakan di dalam server.');
+      }
+      if (!modal.data.custom_id.startsWith(MGMT_PREFIX)) {
+        throw new ValidationError('Form interaksi tidak dikenali.');
+      }
+      const memberPerms = modal.member?.permissions ? BigInt(modal.member.permissions) : null;
+      const result = await handleManageModalSubmit({
+        guildId,
+        everyoneRoleId: guildId,
+        actorId: userId,
+        memberPermissionBits: memberPerms,
+        customId: modal.data.custom_id,
+        fields: extractModalFields(modal),
+        useCases: runtime.useCases,
+      });
+      return { embeds: result.embeds.map((e) => e.toJSON()) };
     }
 
     throw new ValidationError('Tipe interaksi Discord tidak didukung.');

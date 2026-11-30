@@ -1,21 +1,15 @@
 import { REST, Routes } from 'discord.js';
 import {
+  categoryCommand,
+  channelCommand,
   cleanupServerCommand,
-  createCategoryCommand,
-  createChannelCommand,
-  deleteCategoryCommand,
-  deleteChannelCommand,
-  editCategoryCommand,
-  editChannelCommand,
 } from './channel.command.js';
 import type { BotCommand } from './command-types.js';
 import { serverStatsCommand } from './community.command.js';
 import { kickCommand } from './moderation.command.js';
 import {
-  createRoleCommand,
-  deleteRoleCommand,
-  editRoleCommand,
   giveRoleCommand,
+  roleCommand,
   rolePanelCommand,
   takeRoleCommand,
 } from './role.command.js';
@@ -29,16 +23,10 @@ export const BOT_COMMANDS: BotCommand[] = [
   setupVerifyCommand,
   setupStatsCommand,
   setupStatusCommand,
-  createCategoryCommand,
-  createChannelCommand,
-  editCategoryCommand,
-  editChannelCommand,
-  deleteCategoryCommand,
-  deleteChannelCommand,
+  categoryCommand,
+  channelCommand,
   cleanupServerCommand,
-  createRoleCommand,
-  editRoleCommand,
-  deleteRoleCommand,
+  roleCommand,
   giveRoleCommand,
   takeRoleCommand,
   rolePanelCommand,

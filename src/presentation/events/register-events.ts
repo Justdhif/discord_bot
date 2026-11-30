@@ -19,6 +19,14 @@ import {
   STATS_BUILDER_PREFIX,
 } from '../formatters/admin.formatter.js';
 import {
+  extractModalFields,
+  handleManageExecuteComponent,
+  handleManageModalSubmit,
+  isManageFastComponent,
+  MGMT_PREFIX,
+  tryHandleManageFastInteraction,
+} from '../helpers/manage-hub-handler.js';
+import {
   handleStatsBuilderComponent,
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
@@ -259,6 +267,60 @@ export function registerEvents(
           embeds: outcome.embeds,
           components: outcome.components ?? [],
         });
+        return;
+      }
+
+      if (
+        (interaction.isButton() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) &&
+        interaction.customId.startsWith(MGMT_PREFIX)
+      ) {
+        if (!interaction.guild || !interaction.guildId) return;
+        const values = interaction.isButton() ? [] : interaction.values;
+        if (isManageFastComponent(interaction.customId)) {
+          const fast = tryHandleManageFastInteraction({
+            actorId: interaction.user.id,
+            memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+            customId: interaction.customId,
+            values,
+            policy: useCases.accessPolicy,
+          });
+          if (fast?.kind === 'modal') {
+            await interaction.showModal(fast.modal);
+            return;
+          }
+          if (fast?.kind === 'update') {
+            await interaction.update({ embeds: fast.embeds, components: fast.components });
+            return;
+          }
+        }
+
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const result = await handleManageExecuteComponent({
+          guildId: interaction.guildId,
+          channelId: interaction.channelId,
+          everyoneRoleId: interaction.guild.roles.everyone.id,
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          useCases,
+        });
+        await interaction.editReply({ embeds: result.embeds });
+        return;
+      }
+
+      if (interaction.isModalSubmit() && interaction.customId.startsWith(MGMT_PREFIX)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const result = await handleManageModalSubmit({
+          guildId: interaction.guildId,
+          everyoneRoleId: interaction.guild.roles.everyone.id,
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          fields: extractModalFields(interaction),
+          useCases,
+        });
+        await interaction.editReply({ embeds: result.embeds });
         return;
       }
 
