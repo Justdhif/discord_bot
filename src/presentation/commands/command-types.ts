@@ -13,7 +13,6 @@ import type { ManageInvitesUseCase } from '../../application/use-cases/manage-in
 import type { ManageRolesUseCase } from '../../application/use-cases/manage-roles.use-case.js';
 import type { ManageTempVoiceUseCase } from '../../application/use-cases/manage-temp-voice.use-case.js';
 import type { ModerateMemberUseCase } from '../../application/use-cases/moderate-member.use-case.js';
-import type { PlaySongUseCase } from '../../application/use-cases/play-song.use-case.js';
 import type { VerifyMemberUseCase } from '../../application/use-cases/verify-member.use-case.js';
 
 export interface AppUseCases {
@@ -26,7 +25,6 @@ export interface AppUseCases {
   manageChannels: ManageChannelsUseCase;
   manageTempVoice: ManageTempVoiceUseCase;
   manageDailyGreetings: ManageDailyGreetingsUseCase;
-  playSong: PlaySongUseCase;
   moderateMember: ModerateMemberUseCase;
   manageBotProfile: ManageBotProfileUseCase;
   accessPolicy: CommandAccessPolicy;

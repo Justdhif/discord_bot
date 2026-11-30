@@ -5,10 +5,7 @@ import {
   cleanupServerCommand,
 } from './channel.command.js';
 import type { BotCommand } from './command-types.js';
-import {
-  playCommand,
-  serverStatsCommand,
-} from './community.command.js';
+import { serverStatsCommand } from './community.command.js';
 import { kickCommand } from './moderation.command.js';
 import {
   giveRoleCommand,
@@ -38,7 +35,6 @@ export const BOT_COMMANDS: BotCommand[] = [
   takeRoleCommand,
   rolePanelCommand,
   serverStatsCommand,
-  playCommand,
   kickCommand,
 ];
 

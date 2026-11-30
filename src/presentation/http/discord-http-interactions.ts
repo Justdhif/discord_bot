@@ -57,7 +57,6 @@ import {
   formatVerifyPanelMessage,
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
-import { formatPlaySongMessage } from '../formatters/music.formatter.js';
 import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
 import {
   buildManageHubPanel,
@@ -94,7 +93,6 @@ import {
 export interface HttpInteractionPayload {
   embeds: Array<ReturnType<EmbedBuilder['toJSON']>>;
   components?: unknown[];
-  files?: Array<{ name: string; data: Uint8Array; contentType?: string }>;
   flags?: number;
 }
 
@@ -795,21 +793,6 @@ async function handleChatCommand(
     };
   }
 
-  if (commandName === 'play') {
-    const song = options.getRequiredString('song');
-    const artist = options.getString('artist');
-    const [guildInfo, track] = await Promise.all([
-      fetchGuildSummary(rest, guildId),
-      useCases.playSong.execute({ song, artist }),
-    ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
-    const formatted = formatPlaySongMessage(track, visuals);
-    return {
-      embeds: formatted.embeds.map((e) => e.toJSON()),
-      files: formatted.files,
-    };
-  }
-
   if (commandName === 'kick') {
     const target = options.getResolvedUser('member');
     const targetId = target?.id ?? options.getRequiredSnowflake('member');
@@ -1092,10 +1075,5 @@ export async function patchInteractionOriginalMessage(
       components: payload.components ?? [],
       flags: payload.flags,
     },
-    files: payload.files?.map((file) => ({
-      name: file.name,
-      data: Buffer.from(file.data),
-      contentType: file.contentType,
-    })),
   });
 }
