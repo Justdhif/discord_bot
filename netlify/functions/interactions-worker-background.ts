@@ -13,6 +13,7 @@ import { ManageInvitesUseCase } from '../../src/application/use-cases/manage-inv
 import { ManageRolesUseCase } from '../../src/application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from '../../src/application/use-cases/manage-temp-voice.use-case.js';
 import { ModerateMemberUseCase } from '../../src/application/use-cases/moderate-member.use-case.js';
+import { PlaySongUseCase } from '../../src/application/use-cases/play-song.use-case.js';
 import { VerifyMemberUseCase } from '../../src/application/use-cases/verify-member.use-case.js';
 import type { BannerRenderer } from '../../src/domain/services/banner-renderer.js';
 import { FallbackStructurePlanner } from '../../src/infrastructure/ai/fallback-structure-planner.js';
@@ -20,6 +21,7 @@ import { GeminiStructurePlanner } from '../../src/infrastructure/ai/gemini-struc
 import { GroqStructurePlanner } from '../../src/infrastructure/ai/groq-structure-planner.js';
 import { loadEnvConfig } from '../../src/infrastructure/config/env.js';
 import { DiscordRestGateway } from '../../src/infrastructure/discord/discord-rest-gateway.js';
+import { SongResolver } from '../../src/infrastructure/music/song-resolver.js';
 import { PgBotPresenceRepository } from '../../src/infrastructure/persistence/pg-bot-presence.repository.js';
 import { PgDailyGreetingRepository } from '../../src/infrastructure/persistence/pg-daily-greeting.repository.js';
 import {
@@ -121,6 +123,7 @@ export default async function handler(req: Request): Promise<Response> {
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
     manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
+    playSong: new PlaySongUseCase(new SongResolver({ enableLocalYtDlp: false })),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
     embedGifUrl: env.embedGifUrl,
   };

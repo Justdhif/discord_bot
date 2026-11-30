@@ -13,6 +13,7 @@ import { ManageInvitesUseCase } from './application/use-cases/manage-invites.use
 import { ManageRolesUseCase } from './application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from './application/use-cases/manage-temp-voice.use-case.js';
 import { ModerateMemberUseCase } from './application/use-cases/moderate-member.use-case.js';
+import { PlaySongUseCase } from './application/use-cases/play-song.use-case.js';
 import { VerifyMemberUseCase } from './application/use-cases/verify-member.use-case.js';
 import { FallbackStructurePlanner } from './infrastructure/ai/fallback-structure-planner.js';
 import { GeminiStructurePlanner } from './infrastructure/ai/gemini-structure-planner.js';
@@ -21,6 +22,7 @@ import { loadEnvConfig } from './infrastructure/config/env.js';
 import { DiscordGuildGateway } from './infrastructure/discord/discord-guild-gateway.js';
 import { InviteCache } from './infrastructure/discord/invite-cache.js';
 import { CanvasBannerRenderer } from './infrastructure/media/canvas-banner-renderer.js';
+import { SongResolver } from './infrastructure/music/song-resolver.js';
 import { PgBotPresenceRepository } from './infrastructure/persistence/pg-bot-presence.repository.js';
 import { PgDailyGreetingRepository } from './infrastructure/persistence/pg-daily-greeting.repository.js';
 import {
@@ -67,6 +69,7 @@ async function bootstrap(): Promise<void> {
     new GeminiStructurePlanner(env.geminiApiKey, env.geminiModel),
   ]);
   const bannerRenderer = new CanvasBannerRenderer();
+  const musicResolver = new SongResolver({ enableLocalYtDlp: true });
 
   const useCases: AppUseCases = {
     configureGuild: new ConfigureGuildUseCase(configRepo, gateway),
@@ -85,6 +88,7 @@ async function bootstrap(): Promise<void> {
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
     manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
+    playSong: new PlaySongUseCase(musicResolver),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
     embedGifUrl: env.embedGifUrl,
   };
