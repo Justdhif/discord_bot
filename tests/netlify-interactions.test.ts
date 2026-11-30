@@ -3,6 +3,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { describe, it } from 'node:test';
 import {
   type APIInteraction,
+  ComponentType,
   InteractionResponseType,
   InteractionType,
   MessageFlags,
@@ -316,14 +317,16 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.ok(embed.description?.includes('<@123456>'));
   });
 
-  it('handles interactive /category, /channel, and /role hub flows, modals, and actions', async () => {
+  it('handles interactive /category, /channel, and /role direct modals and delete dropdown', async () => {
     const policy = { allowedUserIds: new Set<string>() };
     const rest = {} as never;
     const recorded: {
-      editedSyncInput: Record<string, unknown> | null;
+      editedChannelInput: Record<string, unknown> | null;
+      deletedChannelInput: Record<string, unknown> | null;
       createdRoleInput: Record<string, unknown> | null;
     } = {
-      editedSyncInput: null,
+      editedChannelInput: null,
+      deletedChannelInput: null,
       createdRoleInput: null,
     };
 
@@ -331,15 +334,24 @@ describe('Netlify HTTP interactions & signature verification', () => {
       accessPolicy: policy,
       manageChannels: {
         async edit(input: Record<string, unknown>) {
-          recorded.editedSyncInput = input;
+          recorded.editedChannelInput = input;
           return {
             channel: {
               channelId: String(input.channelId),
-              name: '「💬」│general・chat',
+              name: '「🔥」│general・chat',
               kind: 'text',
               parentId: 'cat-1',
             },
             reasoning: 'Permission channel disinkronkan langsung.',
+          };
+        },
+        async deleteChannel(input: Record<string, unknown>) {
+          recorded.deletedChannelInput = input;
+          return {
+            channelId: String(input.channelId),
+            name: '「💬」│general・chat',
+            kind: 'text',
+            parentId: 'cat-1',
           };
         },
       },
@@ -396,29 +408,86 @@ describe('Netlify HTTP interactions & signature verification', () => {
       data: { component_type: 2, custom_id: 'm:cat:go:c:u1' },
     } as unknown as APIInteraction;
 
-    const modalRes = tryExecuteFastHttpInteraction(clickCreateCat, policy);
-    assert.equal(modalRes?.type, InteractionResponseType.Modal);
-    assert.equal(modalRes?.data.custom_id, 'm:cat:m:c:0:0:0');
+    const createModalRes = tryExecuteFastHttpInteraction(clickCreateCat, policy);
+    assert.equal(createModalRes?.type, InteractionResponseType.Modal);
+    assert.equal(createModalRes?.data.custom_id, 'm:cat:m:c');
 
-    const pickChannelRes = tryExecuteFastHttpInteraction(
+    const editModalRes = tryExecuteFastHttpInteraction(
       {
         ...clickCreateCat,
-        data: { component_type: 8, custom_id: 'm:ch:st:e:u1:0:0', values: ['ch-99'] },
+        data: { component_type: 2, custom_id: 'm:ch:go:e:u1' },
       } as unknown as APIInteraction,
       policy,
     );
-    assert.equal(pickChannelRes?.type, InteractionResponseType.UpdateMessage);
+    assert.equal(editModalRes?.type, InteractionResponseType.Modal);
+    assert.equal(editModalRes?.data.custom_id, 'm:ch:m:e');
 
-    const syncExecRes = await executeHttpInteraction(
+    const deleteDropdownRes = tryExecuteFastHttpInteraction(
       {
         ...clickCreateCat,
-        data: { component_type: 2, custom_id: 'm:ch:do:s:u1:ch-99:cat-1' },
+        data: { component_type: 2, custom_id: 'm:ch:go:d:u1' },
+      } as unknown as APIInteraction,
+      policy,
+    );
+    assert.equal(deleteDropdownRes?.type, InteractionResponseType.UpdateMessage);
+    assert.equal(deleteDropdownRes?.data.components?.length, 2);
+
+    const pickDeleteChannelRes = tryExecuteFastHttpInteraction(
+      {
+        ...clickCreateCat,
+        data: { component_type: 8, custom_id: 'm:ch:st:d:u1', values: ['ch-99'] },
+      } as unknown as APIInteraction,
+      policy,
+    );
+    assert.equal(pickDeleteChannelRes?.type, InteractionResponseType.UpdateMessage);
+
+    const deleteExecRes = await executeHttpInteraction(
+      {
+        ...clickCreateCat,
+        data: { component_type: 2, custom_id: 'm:ch:do:d:u1:ch-99' },
       } as unknown as APIInteraction,
       { rest, useCases },
     );
-    assert.equal(recorded.editedSyncInput?.channelId, 'ch-99');
-    assert.equal(recorded.editedSyncInput?.syncCategory, true);
-    assert.equal(syncExecRes.embeds[0]?.title, heading(GLYPHS.check, 'Channel Updated'));
+    assert.equal(recorded.deletedChannelInput?.channelId, 'ch-99');
+    assert.equal(deleteExecRes.embeds[0]?.title, heading(GLYPHS.check, 'Channel Deleted'));
+
+    const editChannelModalSubmit = {
+      id: 'i-ch-edit-m',
+      application_id: 'app-1',
+      token: 'tok-ch-edit-m',
+      version: 1,
+      type: InteractionType.ModalSubmit,
+      guild_id: 'g1',
+      channel_id: 'ch1',
+      member: {
+        permissions: PermissionFlagsBits.ManageChannels.toString(),
+        user: { id: 'u1', username: 'owner', discriminator: '0', avatar: null },
+      },
+      data: {
+        custom_id: 'm:ch:m:e',
+        components: [
+          {
+            type: ComponentType.Label,
+            component: { type: ComponentType.ChannelSelect, custom_id: 'target', values: ['ch-99'] },
+          },
+          {
+            type: ComponentType.Label,
+            component: { type: ComponentType.TextInput, custom_id: 'name', value: '🔥' },
+          },
+          {
+            type: ComponentType.Label,
+            component: { type: ComponentType.StringSelect, custom_id: 'action', values: ['sync'] },
+          },
+        ],
+      },
+    } as unknown as APIInteraction;
+
+    const editChannelRes = await executeHttpInteraction(editChannelModalSubmit, { rest, useCases });
+    assert.equal(recorded.editedChannelInput?.channelId, 'ch-99');
+    assert.equal(recorded.editedChannelInput?.name, null);
+    assert.equal(recorded.editedChannelInput?.emoji, '🔥');
+    assert.equal(recorded.editedChannelInput?.syncCategory, true);
+    assert.equal(editChannelRes.embeds[0]?.title, heading(GLYPHS.check, 'Channel Updated'));
 
     const roleModalSubmit = {
       id: 'i-rl-m',
@@ -433,12 +502,28 @@ describe('Netlify HTTP interactions & signature verification', () => {
         user: { id: 'u1', username: 'owner', discriminator: '0', avatar: null },
       },
       data: {
-        custom_id: 'm:rl:m:c:0',
+        custom_id: 'm:rl:m:c',
         components: [
-          { type: 1, components: [{ type: 4, custom_id: 'name', value: 'vip member' }] },
-          { type: 1, components: [{ type: 4, custom_id: 'emoji', value: '💎' }] },
-          { type: 1, components: [{ type: 4, custom_id: 'permissions', value: 'ViewChannel' }] },
-          { type: 1, components: [{ type: 4, custom_id: 'color', value: '#A855F7, hoist, mentionable' }] },
+          {
+            type: ComponentType.Label,
+            component: { type: ComponentType.TextInput, custom_id: 'name', value: '💎 vip member' },
+          },
+          {
+            type: ComponentType.Label,
+            component: { type: ComponentType.TextInput, custom_id: 'permissions', value: 'ViewChannel' },
+          },
+          {
+            type: ComponentType.Label,
+            component: { type: ComponentType.TextInput, custom_id: 'color', value: '#A855F7' },
+          },
+          {
+            type: ComponentType.Label,
+            component: {
+              type: ComponentType.StringSelect,
+              custom_id: 'options',
+              values: ['hoist', 'mentionable'],
+            },
+          },
         ],
       },
     } as unknown as APIInteraction;
@@ -450,7 +535,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(isEphemeralHttpInteraction(roleModalSubmit), true);
 
     const roleCreatedRes = await executeHttpInteraction(roleModalSubmit, { rest, useCases });
-    assert.equal(recorded.createdRoleInput?.name, 'vip member');
+    assert.equal(recorded.createdRoleInput?.name, '💎 vip member');
     assert.equal(recorded.createdRoleInput?.emoji, '💎');
     assert.equal(recorded.createdRoleInput?.colorRaw, '#A855F7');
     assert.equal(recorded.createdRoleInput?.hoist, true);

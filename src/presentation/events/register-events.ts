@@ -19,7 +19,7 @@ import {
   STATS_BUILDER_PREFIX,
 } from '../formatters/admin.formatter.js';
 import {
-  extractModalFields,
+  extractModalData,
   handleManageExecuteComponent,
   handleManageModalSubmit,
   isManageFastComponent,
@@ -298,7 +298,6 @@ export function registerEvents(
         const result = await handleManageExecuteComponent({
           guildId: interaction.guildId,
           channelId: interaction.channelId,
-          everyoneRoleId: interaction.guild.roles.everyone.id,
           actorId: interaction.user.id,
           memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
           customId: interaction.customId,
@@ -317,7 +316,7 @@ export function registerEvents(
           actorId: interaction.user.id,
           memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
           customId: interaction.customId,
-          fields: extractModalFields(interaction),
+          data: extractModalData(interaction),
           useCases,
         });
         await interaction.editReply({ embeds: result.embeds });

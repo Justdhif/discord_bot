@@ -55,7 +55,7 @@ import {
 } from '../formatters/member.formatter.js';
 import {
   buildManageHubPanel,
-  extractModalFields,
+  extractModalData,
   handleManageExecuteComponent,
   handleManageModalSubmit,
   isManageFastComponent,
@@ -676,7 +676,6 @@ async function handleComponentInteraction(
     const result = await handleManageExecuteComponent({
       guildId,
       channelId: interaction.channel_id ?? null,
-      everyoneRoleId: guildId,
       actorId: userId,
       memberPermissionBits: memberPerms,
       customId,
@@ -784,7 +783,7 @@ export async function executeHttpInteraction(
         actorId: userId,
         memberPermissionBits: memberPerms,
         customId: modal.data.custom_id,
-        fields: extractModalFields(modal),
+        data: extractModalData(modal),
         useCases: runtime.useCases,
       });
       return { embeds: result.embeds.map((e) => e.toJSON()) };
