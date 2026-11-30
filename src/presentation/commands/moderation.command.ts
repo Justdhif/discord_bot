@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { formatKickEmbed } from '../formatters/admin.formatter.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
 const builder = new SlashCommandBuilder()
@@ -27,21 +28,19 @@ export const kickCommand: BotCommand = {
     const reasonInput = interaction.options.getString('reason');
 
     await interaction.deferReply();
-    const { reason } = await useCases.moderateMember.kick({
-      guildId: interaction.guildId,
-      actorId: interaction.user.id,
-      targetId: target.id,
-      reason: reasonInput,
-    });
+    const [{ reason }, visuals] = await Promise.all([
+      useCases.moderateMember.kick({
+        guildId: interaction.guildId,
+        actorId: interaction.user.id,
+        targetId: target.id,
+        reason: reasonInput,
+      }),
+      buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
+    ]);
 
     await interaction.editReply({
       embeds: [
-        formatKickEmbed(target.tag, target.id, interaction.user.id, reason, {
-          actorUsername: interaction.user.username,
-          actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
-          guildIconUrl: interaction.guild?.iconURL({ size: 256 }) ?? null,
-          gifUrl: useCases.embedGifUrl,
-        }),
+        formatKickEmbed(target.tag, target.id, interaction.user.id, reason, visuals),
       ],
     });
   },

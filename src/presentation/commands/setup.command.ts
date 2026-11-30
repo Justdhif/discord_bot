@@ -14,6 +14,7 @@ import {
 } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
 import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
 const setupVerifyBuilder = new SlashCommandBuilder()
@@ -77,19 +78,17 @@ export const setupVerifyCommand: BotCommand = {
     }
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const { roleName } = await useCases.configureGuild.setVerifyConfig(
-      interaction.guildId,
-      channel.id,
-      role.id,
-    );
+    const [{ roleName }, visuals] = await Promise.all([
+      useCases.configureGuild.setVerifyConfig(
+        interaction.guildId,
+        channel.id,
+        role.id,
+      ),
+      buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
+    ]);
 
     await targetChannel.send(
-      formatVerifyPanelMessage(interaction.guild.name, role.id, title, description, {
-        actorUsername: interaction.user.username,
-        actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
-        guildIconUrl: interaction.guild.iconURL({ size: 256 }),
-        gifUrl: useCases.embedGifUrl,
-      }),
+      formatVerifyPanelMessage(interaction.guild.name, role.id, title, description, visuals),
     );
 
     await interaction.editReply({

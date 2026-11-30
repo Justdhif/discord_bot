@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { formatServerStatsEmbed } from '../formatters/admin.formatter.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
 const serverStatsBuilder = new SlashCommandBuilder()
@@ -24,19 +25,15 @@ export const serverStatsCommand: BotCommand = {
     if (!interaction.guildId) return;
     const targetRole = interaction.options.getRole('role');
     await interaction.deferReply();
-    const counts = await useCases.configureGuild.getServerStatsSnapshot(
-      interaction.guildId,
-      targetRole?.id ?? null,
-    );
+    const [counts, visuals] = await Promise.all([
+      useCases.configureGuild.getServerStatsSnapshot(
+        interaction.guildId,
+        targetRole?.id ?? null,
+      ),
+      buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
+    ]);
     await interaction.editReply({
-      embeds: [
-        formatServerStatsEmbed(counts, undefined, {
-          actorUsername: interaction.user.username,
-          actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
-          guildIconUrl: interaction.guild?.iconURL({ size: 256 }) ?? null,
-          gifUrl: useCases.embedGifUrl,
-        }),
-      ],
+      embeds: [formatServerStatsEmbed(counts, undefined, visuals)],
     });
   },
 };

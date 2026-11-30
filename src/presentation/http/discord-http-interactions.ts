@@ -4,6 +4,7 @@ import {
   type APIGuild,
   type APIInteraction,
   type APIMessageComponentInteraction,
+  type APIRole,
   type APIUser,
   ComponentType,
   type EmbedBuilder,
@@ -63,6 +64,11 @@ import {
   handleStatsBuilderComponent,
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
+import {
+  type PublicEmbedVisuals,
+  resolveMemberRoleVisuals,
+  type RoleVisualSource,
+} from '../theme/bot-theme.js';
 
 export interface HttpInteractionPayload {
   embeds: Array<ReturnType<EmbedBuilder['toJSON']>>;
@@ -299,6 +305,41 @@ async function fetchGuildSummary(
   return { name: guild.name, iconUrl };
 }
 
+async function fetchHttpPublicVisuals(
+  rest: REST,
+  guildId: string,
+  member: NonNullable<APIChatInputApplicationCommandInteraction['member']>,
+  guildInfo: { name: string; iconUrl: string | null },
+  gifUrl?: string | null,
+): Promise<PublicEmbedVisuals> {
+  const rawRoles = await rest.get(Routes.guildRoles(guildId)).catch(() => null);
+  const memberRoleIds = new Set(member.roles ?? []);
+  const memberRoles: RoleVisualSource[] = Array.isArray(rawRoles)
+    ? (rawRoles as APIRole[])
+        .filter((r) => memberRoleIds.has(r.id))
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          position: r.position,
+          color: r.color,
+          icon: r.icon ?? null,
+          unicodeEmoji: r.unicode_emoji ?? null,
+        }))
+    : [];
+
+  const { roleIconUrl, roleColorHex } = resolveMemberRoleVisuals(memberRoles, guildId);
+
+  return {
+    actorId: member.user.id,
+    actorUsername: member.user.username,
+    actorAvatarUrl: buildUserAvatarUrl(member.user),
+    roleIconUrl,
+    roleColorHex,
+    guildIconUrl: guildInfo.iconUrl,
+    gifUrl,
+  };
+}
+
 async function sendChannelPayload(
   rest: REST,
   channelId: string,
@@ -351,16 +392,12 @@ async function handleChatCommand(
       fetchGuildSummary(rest, guildId),
       useCases.configureGuild.setVerifyConfig(guildId, channelId, roleId),
     ]);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
 
     await sendChannelPayload(
       rest,
       channelId,
-      formatVerifyPanelMessage(guildInfo.name, roleId, title, description, {
-        actorUsername: actor.username,
-        actorAvatarUrl: buildUserAvatarUrl(actor),
-        guildIconUrl: guildInfo.iconUrl,
-        gifUrl: useCases.embedGifUrl,
-      }),
+      formatVerifyPanelMessage(guildInfo.name, roleId, title, description, visuals),
     );
     return {
       embeds: [
@@ -557,6 +594,7 @@ async function handleChatCommand(
       fetchGuildSummary(rest, guildId),
       useCases.manageRoles.prepareSelfRolePanel({ guildId, title, description, rolesRaw, mode }),
     ]);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
 
     const sent = await sendChannelPayload(
       rest,
@@ -567,12 +605,7 @@ async function handleChatCommand(
         description: prepared.description,
         mode: prepared.mode,
         roles: prepared.roles,
-        visuals: {
-          actorUsername: actor.username,
-          actorAvatarUrl: buildUserAvatarUrl(actor),
-          guildIconUrl: guildInfo.iconUrl,
-          gifUrl: useCases.embedGifUrl,
-        },
+        visuals,
       }),
     );
 
@@ -602,15 +635,9 @@ async function handleChatCommand(
       fetchGuildSummary(rest, guildId),
       useCases.configureGuild.getServerStatsSnapshot(guildId, targetRoleId),
     ]);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
     return {
-      embeds: [
-        formatServerStatsEmbed(counts, undefined, {
-          actorUsername: actor.username,
-          actorAvatarUrl: buildUserAvatarUrl(actor),
-          guildIconUrl: guildInfo.iconUrl,
-          gifUrl: useCases.embedGifUrl,
-        }).toJSON(),
-      ],
+      embeds: [formatServerStatsEmbed(counts, undefined, visuals).toJSON()],
     };
   }
 
@@ -626,16 +653,10 @@ async function handleChatCommand(
         reason: options.getString('reason'),
       }),
     ]);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
     const targetTag = target ? formatUserTag(target) : targetId;
     return {
-      embeds: [
-        formatKickEmbed(targetTag, targetId, actor.id, reason, {
-          actorUsername: actor.username,
-          actorAvatarUrl: buildUserAvatarUrl(actor),
-          guildIconUrl: guildInfo.iconUrl,
-          gifUrl: useCases.embedGifUrl,
-        }).toJSON(),
-      ],
+      embeds: [formatKickEmbed(targetTag, targetId, actor.id, reason, visuals).toJSON()],
     };
   }
 

@@ -14,6 +14,7 @@ import {
   formatSelfRolePanelMessage,
 } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
 const createRoleBuilder = new SlashCommandBuilder()
@@ -199,6 +200,7 @@ export const rolePanelCommand: BotCommand = {
       mode,
     });
 
+    const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
     const sent = await targetChannel.send(
       formatSelfRolePanelMessage({
         guildName: interaction.guild.name,
@@ -206,12 +208,7 @@ export const rolePanelCommand: BotCommand = {
         description: prepared.description,
         mode: prepared.mode,
         roles: prepared.roles,
-        visuals: {
-          actorUsername: interaction.user.username,
-          actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
-          guildIconUrl: interaction.guild.iconURL({ size: 256 }),
-          gifUrl: useCases.embedGifUrl,
-        },
+        visuals,
       }),
     );
 

@@ -25,8 +25,13 @@ import {
   verifyInternalPayload,
 } from '../src/presentation/http/discord-signature.js';
 import {
+  applyPublicEmbedVisuals,
+  createThemeEmbed,
+  DEFAULT_ROLE_ICON_URL,
+  emojiToTwemojiUrl,
   GLYPHS,
   heading,
+  resolveMemberRoleVisuals,
 } from '../src/presentation/theme/bot-theme.js';
 
 describe('Netlify HTTP interactions & signature verification', () => {
@@ -251,5 +256,63 @@ describe('Netlify HTTP interactions & signature verification', () => {
 
     const verifyRes = await executeHttpInteraction(verifyClick, { rest, useCases });
     assert.equal(verifyRes.embeds[0]?.title, heading(GLYPHS.spark, 'Verification Complete'));
+  });
+
+  it('resolves role-priority emoji icon, white circle default, and role color on public embeds', () => {
+    assert.equal(
+      DEFAULT_ROLE_ICON_URL,
+      'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/26aa.png',
+    );
+    assert.equal(
+      emojiToTwemojiUrl('🛡️'),
+      'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f6e1.png',
+    );
+
+    const noEmojiResult = resolveMemberRoleVisuals(
+      [{ id: 'g1', name: '@everyone', position: 0, color: 0 }],
+      'g1',
+    );
+    assert.equal(noEmojiResult.roleIconUrl, DEFAULT_ROLE_ICON_URL);
+    assert.equal(noEmojiResult.roleColorHex, null);
+
+    const priorityResult = resolveMemberRoleVisuals(
+      [
+        { id: 'r1', name: '🌿│member', position: 1, color: 0x22c55e },
+        { id: 'r2', name: '👑│owner', position: 5, color: 0xf59e0b },
+        { id: 'r3', name: '🛡️│mod', position: 3, color: 0x38bdf8 },
+      ],
+      'g1',
+    );
+    assert.equal(priorityResult.roleIconUrl, emojiToTwemojiUrl('👑'));
+    assert.equal(priorityResult.roleColorHex, 0xf59e0b);
+
+    const customIconResult = resolveMemberRoleVisuals(
+      [
+        { id: 'r2', name: '👑│owner', position: 5, color: 0xf59e0b },
+        { id: 'r9', name: 'Booster', position: 8, color: 0xa855f7, icon: 'abc123' },
+      ],
+      'g1',
+    );
+    assert.equal(
+      customIconResult.roleIconUrl,
+      'https://cdn.discordapp.com/role-icons/r9/abc123.png?size=128',
+    );
+    assert.equal(customIconResult.roleColorHex, 0xa855f7);
+
+    const embed = applyPublicEmbedVisuals(
+      createThemeEmbed('info', 'Panel').setDescription('Konten panel'),
+      {
+        actorId: '123456',
+        actorUsername: 'didip0644_14058',
+        roleIconUrl: priorityResult.roleIconUrl,
+        roleColorHex: priorityResult.roleColorHex,
+        guildIconUrl: 'https://cdn.discordapp.com/icons/g1/icon.png',
+      },
+    ).toJSON();
+
+    assert.equal(embed.author?.name, 'didip0644_14058');
+    assert.equal(embed.author?.icon_url, emojiToTwemojiUrl('👑'));
+    assert.equal(embed.color, 0xf59e0b);
+    assert.ok(embed.description?.includes('<@123456>'));
   });
 });

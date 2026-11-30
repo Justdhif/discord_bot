@@ -1,4 +1,8 @@
-import { EmbedBuilder } from 'discord.js';
+import {
+  type ChatInputCommandInteraction,
+  EmbedBuilder,
+} from 'discord.js';
+import { sanitizeSingleEmoji } from '../../application/validation/channel-naming.js';
 
 export const THEME_COLORS = {
   surface: 0x2b2d31,
@@ -78,11 +82,105 @@ export function progressBar(ratio: number, length: number = 12): string {
   return `${'▰'.repeat(filled)}${'▱'.repeat(length - filled)}`;
 }
 
+export interface RoleVisualSource {
+  id: string;
+  name: string;
+  position: number;
+  color: number;
+  icon?: string | null;
+  unicodeEmoji?: string | null;
+}
+
 export interface PublicEmbedVisuals {
+  actorId?: string;
   actorUsername: string;
-  actorAvatarUrl: string;
+  actorAvatarUrl?: string;
+  roleIconUrl?: string | null;
+  roleColorHex?: number | null;
   guildIconUrl?: string | null;
   gifUrl?: string | null;
+}
+
+const DEFAULT_ROLE_EMOJI = '⚪';
+
+export function emojiToTwemojiUrl(emoji: string): string {
+  const rawPoints = [...emoji].map((ch) => ch.codePointAt(0)).filter((cp): cp is number => cp !== undefined);
+  const hasZwj = rawPoints.includes(0x200d);
+  const normalized = hasZwj ? rawPoints : rawPoints.filter((cp) => cp !== 0xfe0f);
+  const hex = normalized.map((cp) => cp.toString(16)).join('-');
+  return `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/${hex}.png`;
+}
+
+export const DEFAULT_ROLE_ICON_URL = emojiToTwemojiUrl(DEFAULT_ROLE_EMOJI);
+
+export function resolveMemberRoleVisuals(
+  roles: readonly RoleVisualSource[],
+  guildId: string,
+): { roleIconUrl: string; roleColorHex: number | null } {
+  const sorted = roles
+    .filter((r) => r.id !== guildId)
+    .slice()
+    .sort((a, b) => b.position - a.position || b.id.localeCompare(a.id));
+
+  const colorRole = sorted.find((r) => r.color > 0);
+  const roleColorHex = colorRole ? colorRole.color : null;
+
+  for (const role of sorted) {
+    if (role.icon) {
+      return {
+        roleIconUrl: `https://cdn.discordapp.com/role-icons/${role.id}/${role.icon}.png?size=128`,
+        roleColorHex,
+      };
+    }
+    const unicodeIcon = sanitizeSingleEmoji(role.unicodeEmoji) ?? sanitizeSingleEmoji(role.name);
+    if (unicodeIcon) {
+      return {
+        roleIconUrl: emojiToTwemojiUrl(unicodeIcon),
+        roleColorHex,
+      };
+    }
+  }
+
+  return {
+    roleIconUrl: DEFAULT_ROLE_ICON_URL,
+    roleColorHex,
+  };
+}
+
+export async function buildGatewayPublicVisuals(
+  interaction: ChatInputCommandInteraction,
+  gifUrl?: string | null,
+): Promise<PublicEmbedVisuals> {
+  const guild = interaction.guild;
+  const member =
+    guild?.members.cache.get(interaction.user.id) ??
+    (guild ? await guild.members.fetch(interaction.user.id).catch(() => null) : null);
+
+  const memberRoles: RoleVisualSource[] = member
+    ? member.roles.cache.map((r) => ({
+        id: r.id,
+        name: r.name,
+        position: r.position,
+        color: r.color,
+        icon: r.icon,
+        unicodeEmoji: r.unicodeEmoji,
+      }))
+    : [];
+
+  const { roleIconUrl, roleColorHex } = resolveMemberRoleVisuals(
+    memberRoles,
+    interaction.guildId ?? '',
+  );
+
+  return {
+    actorId: interaction.user.id,
+    actorUsername: interaction.user.username,
+    actorAvatarUrl: interaction.user.displayAvatarURL({ size: 256 }),
+    roleIconUrl,
+    roleColorHex,
+    guildIconUrl: guild?.iconURL({ size: 256 }) ?? null,
+    gifUrl,
+  };
 }
 
 export function applyPublicEmbedVisuals(
@@ -93,9 +191,25 @@ export function applyPublicEmbedVisuals(
 
   embed.setAuthor({
     name: visuals.actorUsername,
-    iconURL: visuals.actorAvatarUrl,
+    iconURL: visuals.roleIconUrl ?? DEFAULT_ROLE_ICON_URL,
   });
-  embed.setThumbnail(visuals.guildIconUrl ?? visuals.actorAvatarUrl);
+
+  if (visuals.roleColorHex && visuals.roleColorHex > 0) {
+    embed.setColor(visuals.roleColorHex);
+  }
+
+  if (visuals.actorId) {
+    const currentDesc = embed.data.description ?? '';
+    if (!currentDesc.includes(`<@${visuals.actorId}>`)) {
+      const actorLine = subtext(`Diminta oleh <@${visuals.actorId}>`);
+      embed.setDescription(currentDesc ? `${currentDesc}\n${actorLine}` : actorLine);
+    }
+  }
+
+  const rightThumbnail = visuals.guildIconUrl ?? visuals.actorAvatarUrl;
+  if (rightThumbnail) {
+    embed.setThumbnail(rightThumbnail);
+  }
 
   const resolvedGif = visuals.gifUrl ?? (process.env.BOT_EMBED_GIF_URL?.trim() || null);
   if (resolvedGif && /^https:\/\//i.test(resolvedGif)) {
