@@ -84,9 +84,9 @@ export function toCategoryFancyFont(text: string): string {
   return [...text]
     .map((ch) => {
       const code = ch.charCodeAt(0);
-      if (code >= 65 && code <= 90) return String.fromCodePoint(0x1d400 + (code - 65));
-      if (code >= 97 && code <= 122) return String.fromCodePoint(0x1d41a + (code - 97));
-      if (code >= 48 && code <= 57) return String.fromCodePoint(0x1d7ce + (code - 48));
+      if (code >= 65 && code <= 90) return String.fromCodePoint(0x1d5d4 + (code - 65));
+      if (code >= 97 && code <= 122) return String.fromCodePoint(0x1d5ee + (code - 97));
+      if (code >= 48 && code <= 57) return String.fromCodePoint(0x1d7ec + (code - 48));
       return ch;
     })
     .join('');

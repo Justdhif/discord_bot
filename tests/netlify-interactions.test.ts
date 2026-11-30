@@ -99,7 +99,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
           customStatsCall = { metrics, roleId };
           return {
             categoryId: 'c1',
-            categoryName: '➜ │ ↳゛ 𝐒𝐄𝐑𝐕𝐄𝐑 𝐒𝐓𝐀𝐓𝐒 ˎˊ-',
+            categoryName: '➜ │ ↳゛ 𝗦𝗘𝗥𝗩𝗘𝗥 𝗦𝗧𝗔𝐓𝐒 ˎˊ-',
             channels: metrics.map((metric, idx) => ({
               metric,
               channelId: `stat-${idx}`,
