@@ -155,6 +155,33 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
           },
         });
       }
+      if (url.startsWith('https://itunes.apple.com/search?')) {
+        return Response.json({
+          results: [
+            {
+              trackName: 'homesick',
+              artistName: 'wave to earth',
+              collectionName: '0.1 flaws and all.',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/cover/100x100bb.jpg',
+              trackTimeMillis: 232000,
+            },
+            {
+              trackName: 'Homesick',
+              artistName: 'Noah Kahan',
+              collectionName: 'Stick Season',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/cover2/100x100bb.jpg',
+              trackTimeMillis: 195000,
+            },
+            {
+              trackName: 'Homesick',
+              artistName: 'Dua Lipa',
+              collectionName: 'Dua Lipa',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/cover3/100x100bb.jpg',
+              trackTimeMillis: 230000,
+            },
+          ],
+        });
+      }
       if (url.startsWith('https://api-downloader.netlify.app/api/tiktok/download?')) {
         apiRequests.push({ url, apiKey: headers.get('x-api-key') });
         return Response.json({
@@ -381,7 +408,7 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     assert.equal(apiRequests[1]?.url, 'https://api-downloader.netlify.app/api/audio/stream?q=homesick%20wave%20to%20earth');
     assert.equal(apiRequests[1]?.apiKey, 'secret-key');
 
-    const queryDownload = {
+    const querySearch = {
       ...wrongChannelDownload,
       id: 'int-dl-query',
       channel_id: cfg.spotifyChannelId,
@@ -389,10 +416,35 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
         id: 'cmd-play',
         name: 'play',
         type: 1,
-        options: [{ name: 'query', type: 3, value: 'homesick wave to earth' }],
+        options: [{ name: 'query', type: 3, value: 'homesick' }],
       },
     } as unknown as APIInteraction;
-    const queryRes = await executeHttpInteraction(queryDownload, { rest, useCases });
+    const searchRes = await executeHttpInteraction(querySearch, { rest, useCases });
+    assert.equal(searchRes.embeds[0]?.title, heading(GLYPHS.pointer, 'Hasil Pencarian Lagu'));
+    assert.ok(searchRes.embeds[0]?.description?.includes('1️⃣ **homesick**'));
+    assert.ok(searchRes.embeds[0]?.description?.includes('2️⃣ **Homesick**'));
+    assert.ok(searchRes.embeds[0]?.description?.includes('3️⃣ **Homesick**'));
+    assert.equal(searchRes.files?.length ?? 0, 0);
+    const searchRow = searchRes.components?.[0] as { components?: Array<{ custom_id?: string }> } | undefined;
+    assert.equal(searchRow?.components?.length, 3);
+    assert.equal(searchRow?.components?.[0]?.custom_id, 'dl:p:0:homesick wave to earth');
+
+    const pickTrackBtn = {
+      id: 'int-dl-pick',
+      token: 'tok-dl-pick',
+      version: 1,
+      type: InteractionType.MessageComponent,
+      guild_id: 'g1',
+      channel_id: cfg.spotifyChannelId,
+      member: {
+        permissions: '0',
+        roles: [],
+        user: { id: '100000000000000002', username: 'member', discriminator: '0', avatar: null },
+      },
+      data: { component_type: ComponentType.Button, custom_id: 'dl:p:0:homesick wave to earth' },
+    } as unknown as APIInteraction;
+    assert.equal(resolveInitialHttpAck(pickTrackBtn).type, InteractionResponseType.DeferredMessageUpdate);
+    const queryRes = await executeHttpInteraction(pickTrackBtn, { rest, useCases });
     assert.equal(queryRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
     assert.equal(queryRes.files?.length, 2);
     assert.equal(queryRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');

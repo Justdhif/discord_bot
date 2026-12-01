@@ -7,7 +7,7 @@ import {
 } from 'discord.js';
 import type { DownloaderChannelScope } from '../../domain/entities/downloader.js';
 import { formatServerStatsEmbed } from '../formatters/admin.formatter.js';
-import { formatDownloadedMediaMessage } from '../formatters/downloader.formatter.js';
+import { formatDownloaderResolvedMessage } from '../formatters/downloader.formatter.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { AppUseCases, BotCommand } from './command-types.js';
 
@@ -52,8 +52,8 @@ async function executeDownloaderCommand(
   const url = interaction.options.getString(optionName, true);
   await interaction.deferReply();
 
-  const [result, visuals] = await Promise.all([
-    useCases.manageDownloader.download({
+  const [resolved, visuals] = await Promise.all([
+    useCases.manageDownloader.resolveOrSearch({
       guildId: interaction.guildId,
       channelId: interaction.channelId,
       url,
@@ -61,7 +61,11 @@ async function executeDownloaderCommand(
     }),
     buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
   ]);
-  const formatted = formatDownloadedMediaMessage(result, visuals);
+  const formatted = formatDownloaderResolvedMessage(
+    interaction.guild?.name ?? 'Server',
+    resolved,
+    visuals,
+  );
   await interaction.editReply({
     embeds: formatted.embeds,
     components: formatted.components,

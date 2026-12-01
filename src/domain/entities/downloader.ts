@@ -33,6 +33,14 @@ export interface DownloaderStats {
   saves?: number;
 }
 
+export interface DownloaderSearchTrack {
+  title: string;
+  artist: string;
+  album: string | null;
+  durationSec: number | null;
+  thumbnail: string | null;
+}
+
 export interface DownloadedMediaResult {
   platform: DownloaderPlatform;
   canonicalUrl: string;

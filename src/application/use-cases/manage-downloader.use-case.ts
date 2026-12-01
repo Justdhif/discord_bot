@@ -3,7 +3,12 @@ import type {
   DownloaderChannelScope,
   DownloaderConfig,
   DownloaderPlatform,
+  DownloaderSearchTrack,
 } from '../../domain/entities/downloader.js';
+
+export type DownloaderResolveResult =
+  | { kind: 'media'; media: DownloadedMediaResult }
+  | { kind: 'search'; query: string; tracks: DownloaderSearchTrack[] };
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { DownloaderRepository } from '../../domain/repositories/downloader.repository.js';
 import type { DiscordGateway } from '../../domain/services/discord-gateway.js';
@@ -137,12 +142,12 @@ export class ManageDownloaderUseCase {
     };
   }
 
-  async download(params: {
+  private async validateInput(params: {
     guildId: string;
     channelId: string | null;
     url: string;
     scope?: DownloaderChannelScope;
-  }): Promise<DownloadedMediaResult> {
+  }): Promise<{ platform: DownloaderPlatform; canonicalUrl: string }> {
     const config = await this.repo.getConfigByGuildId(params.guildId);
     let activeScope: DownloaderChannelScope | null = params.scope ?? null;
 
@@ -182,6 +187,34 @@ export class ManageDownloaderUseCase {
       }
     }
 
+    return validated;
+  }
+
+  async resolveOrSearch(params: {
+    guildId: string;
+    channelId: string | null;
+    url: string;
+    scope?: DownloaderChannelScope;
+  }): Promise<DownloaderResolveResult> {
+    const validated = await this.validateInput(params);
+    if (validated.platform === 'query') {
+      const tracks = await this.client.searchTracks(validated.canonicalUrl, 5);
+      if (tracks.length > 0) {
+        return { kind: 'search', query: validated.canonicalUrl, tracks };
+      }
+    }
+
+    const media = await this.client.extractAndFetch(validated.platform, validated.canonicalUrl);
+    return { kind: 'media', media };
+  }
+
+  async download(params: {
+    guildId: string;
+    channelId: string | null;
+    url: string;
+    scope?: DownloaderChannelScope;
+  }): Promise<DownloadedMediaResult> {
+    const validated = await this.validateInput(params);
     return this.client.extractAndFetch(validated.platform, validated.canonicalUrl);
   }
 }
