@@ -3,12 +3,7 @@ import type {
   DownloaderChannelScope,
   DownloaderConfig,
   DownloaderPlatform,
-  DownloaderSearchTrack,
 } from '../../domain/entities/downloader.js';
-
-export type DownloaderResolveResult =
-  | { kind: 'media'; media: DownloadedMediaResult }
-  | { kind: 'search'; query: string; tracks: DownloaderSearchTrack[] };
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { DownloaderRepository } from '../../domain/repositories/downloader.repository.js';
 import type { DiscordGateway } from '../../domain/services/discord-gateway.js';
@@ -42,8 +37,9 @@ interface ScopeRule {
 const SCOPE_RULES: Record<DownloaderChannelScope, ScopeRule> = {
   spotify: {
     commandLabel: '`/play`',
-    allowedPlatforms: ['spotify', 'youtube', 'query'],
-    mismatchError: 'Channel Spotify hanya mendukung link **Spotify**, **YouTube**, atau **judul lagu + artis**.',
+    allowedPlatforms: ['spotify'],
+    mismatchError:
+      'Channel Spotify & `/play` hanya menerima link lagu **Spotify** (`https://open.spotify.com/track/...` atau `spotify:track:...`).',
   },
   tiktok: {
     commandLabel: '`/tiktok`',
@@ -188,27 +184,6 @@ export class ManageDownloaderUseCase {
     }
 
     return validated;
-  }
-
-  async resolveOrSearch(params: {
-    guildId: string;
-    channelId: string | null;
-    url: string;
-    scope?: DownloaderChannelScope;
-  }): Promise<DownloaderResolveResult> {
-    const validated = await this.validateInput(params);
-    if (validated.platform === 'query') {
-      const tracks = await this.client.searchTracks(validated.canonicalUrl, 5);
-      if (tracks.length === 0) {
-        throw new ValidationError(
-          `Lagu \`${validated.canonicalUrl}\` tidak ditemukan. Periksa ejaan judul/artis atau gunakan link Spotify Track langsung.`,
-        );
-      }
-      return { kind: 'search', query: validated.canonicalUrl, tracks };
-    }
-
-    const media = await this.client.extractAndFetch(validated.platform, validated.canonicalUrl);
-    return { kind: 'media', media };
   }
 
   async download(params: {

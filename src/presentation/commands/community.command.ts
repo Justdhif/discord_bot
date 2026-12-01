@@ -7,7 +7,7 @@ import {
 } from 'discord.js';
 import type { DownloaderChannelScope } from '../../domain/entities/downloader.js';
 import { formatServerStatsEmbed } from '../formatters/admin.formatter.js';
-import { formatDownloaderResolvedMessage } from '../formatters/downloader.formatter.js';
+import { formatDownloadedMediaMessage } from '../formatters/downloader.formatter.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { AppUseCases, BotCommand } from './command-types.js';
 
@@ -52,8 +52,8 @@ async function executeDownloaderCommand(
   const url = interaction.options.getString(optionName, true);
   await interaction.deferReply();
 
-  const [resolved, visuals] = await Promise.all([
-    useCases.manageDownloader.resolveOrSearch({
+  const [result, visuals] = await Promise.all([
+    useCases.manageDownloader.download({
       guildId: interaction.guildId,
       channelId: interaction.channelId,
       url,
@@ -61,11 +61,7 @@ async function executeDownloaderCommand(
     }),
     buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
   ]);
-  const formatted = formatDownloaderResolvedMessage(
-    interaction.guild?.name ?? 'Server',
-    resolved,
-    visuals,
-  );
+  const formatted = formatDownloadedMediaMessage(result, visuals);
   await interaction.editReply({
     embeds: formatted.embeds,
     components: formatted.components,
@@ -93,12 +89,12 @@ export const downloadCommand: BotCommand = {
 
 const playBuilder = new SlashCommandBuilder()
   .setName('play')
-  .setDescription('Unduh audio + lirik (Spotify, YouTube, atau judul lagu) di channel Spotify')
+  .setDescription('Unduh audio + lirik dari link lagu Spotify di channel Spotify')
   .setContexts(InteractionContextType.Guild)
   .addStringOption((opt) =>
     opt
       .setName('query')
-      .setDescription('Link Spotify/YouTube atau judul lagu + artis')
+      .setDescription('Link lagu Spotify (https://open.spotify.com/track/...)')
       .setMaxLength(500)
       .setRequired(true),
   );

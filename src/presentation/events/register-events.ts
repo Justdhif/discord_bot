@@ -33,7 +33,6 @@ import {
   handleStatsBuilderComponent,
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
-import { formatDownloadedMediaMessage } from '../formatters/downloader.formatter.js';
 import {
   applyDownloaderSetupCategorySelection,
   buildDownloaderLyricsModal,
@@ -43,10 +42,8 @@ import {
   isDownloaderLyricsAction,
   isDownloaderLyricsModalSubmit,
   isDownloaderModalTrigger,
-  isDownloaderPickAction,
   isDownloaderSetupApplyAction,
   isDownloaderSetupUpdateAction,
-  parseDownloaderPickQuery,
   parseDownloaderSetupApplyCustomId,
   publishGatewayDownloaderPanel,
 } from '../helpers/downloader-handler.js';
@@ -554,28 +551,6 @@ export function registerEvents(
 
       if (interaction.isModalSubmit() && isDownloaderLyricsModalSubmit(interaction.customId)) {
         await interaction.deferUpdate();
-        return;
-      }
-
-      if (interaction.isButton() && isDownloaderPickAction(interaction.customId)) {
-        if (!interaction.guild || !interaction.guildId) return;
-        await interaction.deferUpdate();
-        const query = parseDownloaderPickQuery(interaction.customId);
-        const [result, visuals] = await Promise.all([
-          useCases.manageDownloader.download({
-            guildId: interaction.guildId,
-            channelId: interaction.channelId,
-            url: query,
-            scope: 'spotify',
-          }),
-          buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
-        ]);
-        const formatted = formatDownloadedMediaMessage(result, visuals);
-        await interaction.editReply({
-          embeds: formatted.embeds,
-          components: formatted.components,
-          files: formatted.files.map((file) => new AttachmentBuilder(Buffer.from(file.data), { name: file.name })),
-        });
         return;
       }
 

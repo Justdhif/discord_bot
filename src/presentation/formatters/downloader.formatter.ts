@@ -9,10 +9,8 @@ import {
 import type {
   DownloadedMediaResult,
   DownloaderChannelScope,
-  DownloaderSearchTrack,
   DownloaderStats,
 } from '../../domain/entities/downloader.js';
-import type { DownloaderResolveResult } from '../../application/use-cases/manage-downloader.use-case.js';
 import {
   applyPublicEmbedVisuals,
   badge,
@@ -116,10 +114,10 @@ const PANEL_SCOPE_META: Record<
   }
 > = {
   spotify: {
-    title: 'Spotify & Music Downloader',
-    badges: ['spotify', 'youtube', 'lyrics'],
-    commandHint: '`/play query:<link spotify/youtube atau judul lagu>`',
-    featureLine: `${GLYPHS.branch} **Audio + Lirik** ${GLYPHS.dot} Link Spotify Track, YouTube, atau \`Judul - Artis\``,
+    title: 'Spotify Music Downloader',
+    badges: ['spotify', 'lyrics'],
+    commandHint: '`/play query:<link lagu spotify>`',
+    featureLine: `${GLYPHS.branch} **Audio + Lirik** ${GLYPHS.dot} Hanya link lagu Spotify (\`open.spotify.com/track/...\`)`,
     buttonLabel: 'Play / Download Musik',
     buttonEmoji: '🎵',
     customId: 'dl:open:spotify',
@@ -260,8 +258,19 @@ export function formatDownloadedMediaMessage(
     files.push(result.attachedFile);
   }
 
+  const validDownloads = result.downloads
+    .filter((item) => /^https?:\/\//i.test(item.url) && item.url.length <= 512)
+    .slice(0, 3);
+
   if (!result.attachedFile) {
-    lines.push('', subtext('File melebihi 9.5 MB atau host sumber memblokir fetch langsung — gunakan tombol unduh di bawah.'));
+    lines.push(
+      '',
+      subtext(
+        validDownloads.length > 0
+          ? 'File melebihi 9.5 MB atau host sumber terlalu lambat — silakan unduh lewat tombol di bawah.'
+          : 'File melebihi 9.5 MB dan tautan unduh langsung terlalu panjang untuk tombol Discord.',
+      ),
+    );
   }
 
   const embed = applyPublicEmbedVisuals(
@@ -272,7 +281,7 @@ export function formatDownloadedMediaMessage(
     embed.setThumbnail(result.thumbnail);
   }
 
-  const actionButtons: ButtonBuilder[] = result.downloads.slice(0, 3).map((item, idx) =>
+  const actionButtons: ButtonBuilder[] = validDownloads.map((item, idx) =>
     new ButtonBuilder()
       .setStyle(ButtonStyle.Link)
       .setURL(item.url)
@@ -293,76 +302,4 @@ export function formatDownloadedMediaMessage(
     components: actionButtons.length > 0 ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...actionButtons)] : [],
     files,
   };
-}
-
-const NUMBER_EMOJIS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'] as const;
-
-export function formatDownloaderSearchResultsMessage(
-  guildName: string,
-  query: string,
-  tracks: DownloaderSearchTrack[],
-  visuals?: PublicEmbedVisuals,
-): {
-  embeds: EmbedBuilder[];
-  components: Array<ActionRowBuilder<ButtonBuilder>>;
-  files: Array<{ name: string; data: Uint8Array; contentType: string }>;
-} {
-  const limited = tracks.slice(0, 5);
-  const trackLines = limited.map((track, idx) => {
-    const emoji = NUMBER_EMOJIS[idx] ?? `${idx + 1}.`;
-    const dur = formatDurationLabel(track.durationSec);
-    const meta = [track.artist, dur ? `\`${dur}\`` : null].filter(Boolean).join(` ${GLYPHS.dot} `);
-    return `${emoji} **${track.title}**\n${GLYPHS.branch} ${meta}`;
-  });
-
-  const embed = applyPublicEmbedVisuals(
-    createThemeEmbed('info', 'Hasil Pencarian Lagu', GLYPHS.pointer).setDescription(
-      [
-        `${badge(guildName)} ${badge('search')} ${badge('spotify')}`,
-        '',
-        `${GLYPHS.pointer} **Kata Kunci:** \`${query}\``,
-        '',
-        GLYPHS.divider,
-        sectionLabel(`pilih lagu (1–${limited.length})`),
-        ...trackLines,
-        '',
-        subtext(`Klik tombol angka 1–${limited.length} di bawah untuk melihat detail & mengunduh lagu.`),
-      ].join('\n'),
-    ),
-    visuals,
-  );
-  if (limited[0]?.thumbnail) {
-    embed.setThumbnail(limited[0].thumbnail);
-  }
-
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    ...limited.map((track, idx) => {
-      const token = `${track.title} ${track.artist}`.replace(/\s+/g, ' ').trim().slice(0, 90);
-      return new ButtonBuilder()
-        .setCustomId(`dl:p:${idx}:${token}`)
-        .setEmoji(NUMBER_EMOJIS[idx]!)
-        .setStyle(ButtonStyle.Secondary);
-    }),
-  );
-
-  return {
-    embeds: [embed],
-    components: [row],
-    files: [],
-  };
-}
-
-export function formatDownloaderResolvedMessage(
-  guildName: string,
-  resolved: DownloaderResolveResult,
-  visuals?: PublicEmbedVisuals,
-): {
-  embeds: EmbedBuilder[];
-  components: Array<ActionRowBuilder<ButtonBuilder>>;
-  files: Array<{ name: string; data: Uint8Array; contentType: string }>;
-} {
-  if (resolved.kind === 'search') {
-    return formatDownloaderSearchResultsMessage(guildName, resolved.query, resolved.tracks, visuals);
-  }
-  return formatDownloadedMediaMessage(resolved.media, visuals);
 }

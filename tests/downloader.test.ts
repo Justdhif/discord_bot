@@ -19,6 +19,7 @@ import type {
 } from '../src/domain/services/discord-gateway.js';
 import { ApiDownloaderClient } from '../src/infrastructure/downloader/api-downloader.client.js';
 import type { AppUseCases } from '../src/presentation/commands/command-types.js';
+import { formatDownloadedMediaMessage } from '../src/presentation/formatters/downloader.formatter.js';
 import {
   buildDownloaderLyricsModal,
   isDownloaderLyricsAction,
@@ -439,52 +440,54 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     } as unknown as APIInteraction;
     const notFoundRes = await executeHttpInteraction(notFoundQuery, { rest, useCases });
     assert.equal(notFoundRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
-    assert.ok(notFoundRes.embeds[0]?.description?.includes('tidak ditemukan'));
+    assert.ok(notFoundRes.embeds[0]?.description?.includes('hanya menerima link lagu'));
     assert.equal(apiRequests[0]?.apiKey, 'secret-key');
     assert.ok(apiRequests[0]?.url.includes('/api/play?q='));
     assert.equal(apiRequests[1]?.url, 'https://api-downloader.netlify.app/api/audio/stream?q=homesick%20wave%20to%20earth');
     assert.equal(apiRequests[1]?.apiKey, 'secret-key');
 
-    const querySearch = {
+    const youtubeBlockedInPlay = {
       ...wrongChannelDownload,
-      id: 'int-dl-query',
+      id: 'int-dl-yt-blocked',
       channel_id: cfg.spotifyChannelId,
       data: {
         id: 'cmd-play',
         name: 'play',
         type: 1,
-        options: [{ name: 'query', type: 3, value: 'homesick' }],
+        options: [{ name: 'query', type: 3, value: 'https://youtu.be/RxiTWxP9Xf4' }],
       },
     } as unknown as APIInteraction;
-    const searchRes = await executeHttpInteraction(querySearch, { rest, useCases });
-    assert.equal(searchRes.embeds[0]?.title, heading(GLYPHS.pointer, 'Hasil Pencarian Lagu'));
-    assert.ok(searchRes.embeds[0]?.description?.includes('1️⃣ **homesick**'));
-    assert.ok(searchRes.embeds[0]?.description?.includes('2️⃣ **Homesick**'));
-    assert.ok(searchRes.embeds[0]?.description?.includes('3️⃣ **Homesick**'));
-    assert.equal(searchRes.files?.length ?? 0, 0);
-    const searchRow = searchRes.components?.[0] as { components?: Array<{ custom_id?: string }> } | undefined;
-    assert.equal(searchRow?.components?.length, 3);
-    assert.equal(searchRow?.components?.[0]?.custom_id, 'dl:p:0:homesick wave to earth');
+    const ytBlockedRes = await executeHttpInteraction(youtubeBlockedInPlay, { rest, useCases });
+    assert.equal(ytBlockedRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
 
-    const pickTrackBtn = {
-      id: 'int-dl-pick',
-      token: 'tok-dl-pick',
-      version: 1,
-      type: InteractionType.MessageComponent,
-      guild_id: 'g1',
-      channel_id: cfg.spotifyChannelId,
-      member: {
-        permissions: '0',
-        roles: [],
-        user: { id: '100000000000000002', username: 'member', discriminator: '0', avatar: null },
+    const longUrlFallback = await new ApiDownloaderClient({
+      baseUrl: 'https://api-downloader.netlify.app',
+      fetchFn: async (input) => {
+        const u = typeof input === 'string' ? input : input.toString();
+        if (u.includes('/api/play?')) {
+          return Response.json({
+            success: true,
+            provider: 'spotidown',
+            data: {
+              title: 'Television / So Far So Good',
+              artist: 'Rex Orange County',
+              type: 'audio',
+              audio: {
+                url: `https://rapid.spotidown.app/v2?token=${'a'.repeat(560)}`,
+                streamPath: '/api/audio/stream?q=https%3A%2F%2Fopen.spotify.com%2Ftrack%2F27rZYxE4l21wTaovX4WTnI',
+                type: 'audio',
+                quality: '128kbps',
+              },
+            },
+          });
+        }
+        return new Response('Too Large', { status: 413 });
       },
-      data: { component_type: ComponentType.Button, custom_id: 'dl:p:0:homesick wave to earth' },
-    } as unknown as APIInteraction;
-    assert.equal(resolveInitialHttpAck(pickTrackBtn).type, InteractionResponseType.DeferredMessageUpdate);
-    const queryRes = await executeHttpInteraction(pickTrackBtn, { rest, useCases });
-    assert.equal(queryRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
-    assert.equal(queryRes.files?.length, 1);
-    assert.equal(queryRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');
+    }).extractAndFetch('spotify', 'https://open.spotify.com/track/27rZYxE4l21wTaovX4WTnI');
+    assert.equal(longUrlFallback.attachedFile, null);
+    assert.ok(longUrlFallback.downloads.some((d) => d.url.length <= 512 && d.url.includes('/api/audio/stream')));
+    const oversizedMsg = formatDownloadedMediaMessage(longUrlFallback);
+    assert.ok(oversizedMsg.components.length === 1);
 
     const tiktokDownload = {
       ...wrongChannelDownload,

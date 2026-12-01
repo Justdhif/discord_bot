@@ -3,7 +3,6 @@ import type {
   DownloaderAuthorProfile,
   DownloaderLinkItem,
   DownloaderPlatform,
-  DownloaderSearchTrack,
   DownloaderStats,
 } from '../../domain/entities/downloader.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
@@ -174,6 +173,14 @@ export class ApiDownloaderClient implements DownloaderClient {
       fileLabel,
     );
 
+    if (!attachedFile && raw.audio?.streamPath && !downloads.some((d) => d.url.length <= 512)) {
+      downloads.unshift({
+        url: `${this.baseUrl}${raw.audio.streamPath}`,
+        type: raw.audio.type || 'audio',
+        quality: raw.audio.quality || 'stream',
+      });
+    }
+
     const detectedPlatform: DownloaderPlatform =
       platform === 'query' && body.inputType === 'spotify' ? 'spotify' : platform;
 
@@ -212,7 +219,7 @@ export class ApiDownloaderClient implements DownloaderClient {
     try {
       response = await this.fetchFn(endpoint, {
         headers,
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(22_000),
       });
     } catch {
       throw new ValidationError(
@@ -263,7 +270,7 @@ export class ApiDownloaderClient implements DownloaderClient {
     try {
       const res = await this.fetchFn(mediaUrl, {
         headers,
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) return null;
 
@@ -288,52 +295,6 @@ export class ApiDownloaderClient implements DownloaderClient {
       };
     } catch {
       return null;
-    }
-  }
-
-  async searchTracks(query: string, limit = 5): Promise<DownloaderSearchTrack[]> {
-    const safeLimit = Math.max(1, Math.min(5, Math.floor(limit)));
-    const endpoint = new URL('https://itunes.apple.com/search');
-    endpoint.searchParams.set('term', query);
-    endpoint.searchParams.set('media', 'music');
-    endpoint.searchParams.set('entity', 'song');
-    endpoint.searchParams.set('limit', String(safeLimit));
-
-    try {
-      const response = await this.fetchFn(endpoint.toString(), {
-        signal: AbortSignal.timeout(5_000),
-      });
-      if (!response.ok) return [];
-
-      const payload = (await response.json()) as {
-        results?: Array<{
-          trackName?: string;
-          artistName?: string;
-          collectionName?: string;
-          artworkUrl100?: string;
-          trackTimeMillis?: number;
-        }>;
-      };
-      if (!Array.isArray(payload.results)) return [];
-
-      return payload.results
-        .filter((item) => Boolean(item.trackName?.trim()))
-        .slice(0, safeLimit)
-        .map((item) => ({
-          title: item.trackName!.trim(),
-          artist: item.artistName?.trim() || 'Unknown Artist',
-          album: item.collectionName?.trim() || null,
-          durationSec:
-            typeof item.trackTimeMillis === 'number' && item.trackTimeMillis > 0
-              ? Math.round(item.trackTimeMillis / 1000)
-              : null,
-          thumbnail:
-            typeof item.artworkUrl100 === 'string' && item.artworkUrl100.startsWith('https://')
-              ? item.artworkUrl100.replace('100x100bb', '600x600bb')
-              : null,
-        }));
-    } catch {
-      return [];
     }
   }
 }

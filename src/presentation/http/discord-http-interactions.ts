@@ -56,7 +56,6 @@ import {
 import {
   formatDownloadedMediaMessage,
   formatDownloaderPanelMessage,
-  formatDownloaderResolvedMessage,
   formatDownloaderSetupBuilderMessage,
 } from '../formatters/downloader.formatter.js';
 import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
@@ -89,10 +88,8 @@ import {
   handleDownloaderModalSubmit,
   isDownloaderLyricsModalSubmit,
   isDownloaderModalTrigger,
-  isDownloaderPickAction,
   isDownloaderSetupApplyAction,
   isDownloaderSetupUpdateAction,
-  parseDownloaderPickQuery,
   parseDownloaderSetupApplyCustomId,
 } from '../helpers/downloader-handler.js';
 import {
@@ -443,7 +440,6 @@ export function resolveInitialHttpAck(interaction: APIInteraction): {
     (isStatsUpdateAction(interaction.data?.custom_id ?? '') ||
       isTempVoiceSetupUpdateAction(interaction.data?.custom_id ?? '') ||
       isDownloaderSetupUpdateAction(interaction.data?.custom_id ?? '') ||
-      isDownloaderPickAction(interaction.data?.custom_id ?? '') ||
       isManageAsyncUpdateComponent(interaction.data?.custom_id ?? ''))
   ) {
     return { type: InteractionResponseType.DeferredMessageUpdate };
@@ -975,9 +971,9 @@ async function handleChatCommand(
       scope === 'tiktok' || scope === 'instagram'
         ? options.getRequiredString('url')
         : (options.getString('query') ?? options.getRequiredString('url'));
-    const [guildInfo, resolved] = await Promise.all([
+    const [guildInfo, result] = await Promise.all([
       fetchGuildSummary(rest, guildId),
-      useCases.manageDownloader.resolveOrSearch({
+      useCases.manageDownloader.download({
         guildId,
         channelId: interaction.channel_id ?? null,
         url,
@@ -985,7 +981,7 @@ async function handleChatCommand(
       }),
     ]);
     const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
-    const formatted = formatDownloaderResolvedMessage(guildInfo.name, resolved, visuals);
+    const formatted = formatDownloadedMediaMessage(result, visuals);
     return {
       embeds: formatted.embeds.map((e) => e.toJSON()),
       components: formatted.components.map((c) => c.toJSON()),
@@ -1093,34 +1089,6 @@ async function handleComponentInteraction(
     return {
       embeds: panel.embeds.map((e) => e.toJSON()),
       components: panel.components.map((c) => c.toJSON()),
-    };
-  }
-
-  if (isDownloaderPickAction(customId)) {
-    const query = parseDownloaderPickQuery(customId);
-    const [guildInfo, result] = await Promise.all([
-      fetchGuildSummary(runtime.rest, guildId),
-      runtime.useCases.manageDownloader.download({
-        guildId,
-        channelId: interaction.channel_id ?? null,
-        url: query,
-        scope: 'spotify',
-      }),
-    ]);
-    const visuals = interaction.member
-      ? await fetchHttpPublicVisuals(
-          runtime.rest,
-          guildId,
-          interaction.member,
-          guildInfo,
-          runtime.useCases.embedGifUrl,
-        )
-      : undefined;
-    const formatted = formatDownloadedMediaMessage(result, visuals);
-    return {
-      embeds: formatted.embeds.map((e) => e.toJSON()),
-      components: formatted.components.map((c) => c.toJSON()),
-      files: formatted.files,
     };
   }
 

@@ -20,8 +20,8 @@ import {
 import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js';
 import type { AppUseCases } from '../commands/command-types.js';
 import {
+  formatDownloadedMediaMessage,
   formatDownloaderPanelMessage,
-  formatDownloaderResolvedMessage,
   formatDownloaderSetupBuilderMessage,
 } from '../formatters/downloader.formatter.js';
 import type { PublicEmbedVisuals } from '../theme/bot-theme.js';
@@ -32,7 +32,6 @@ const DOWNLOADER_SETUP_CAT_PREFIX = 'dl:sc:';
 const DOWNLOADER_SETUP_GO_PREFIX = 'dl:sg:';
 const DOWNLOADER_MODAL_TRIGGER = 'dl:open';
 const DOWNLOADER_MODAL_SUBMIT = 'dl:m:go';
-const DOWNLOADER_PICK_PREFIX = 'dl:p:';
 const DOWNLOADER_LYRICS_PREFIX = 'dl:l:';
 const DOWNLOADER_LYRICS_MODAL_SUBMIT = 'dl:m:lyrics';
 
@@ -41,9 +40,9 @@ const MODAL_SCOPE_META: Record<
   { title: string; label: string; placeholder: string; submitId: string }
 > = {
   spotify: {
-    title: 'Spotify & Music Downloader',
-    label: 'Link Spotify/YouTube atau Judul Lagu',
-    placeholder: 'Link Spotify/YouTube atau contoh: homesick wave to earth',
+    title: 'Spotify Music Downloader',
+    label: 'Link Lagu Spotify',
+    placeholder: 'https://open.spotify.com/track/...',
     submitId: 'dl:m:spotify',
   },
   tiktok: {
@@ -75,10 +74,6 @@ export function isDownloaderSetupApplyAction(customId: string): boolean {
 
 export function isDownloaderModalTrigger(customId: string): boolean {
   return customId === DOWNLOADER_MODAL_TRIGGER || customId.startsWith(`${DOWNLOADER_MODAL_TRIGGER}:`);
-}
-
-export function isDownloaderPickAction(customId: string): boolean {
-  return customId.startsWith(DOWNLOADER_PICK_PREFIX);
 }
 
 export function isDownloaderLyricsAction(customId: string): boolean {
@@ -132,15 +127,6 @@ export async function buildDownloaderLyricsModal(
             .setRequired(false),
         ),
     );
-}
-
-export function parseDownloaderPickQuery(customId: string): string {
-  const rest = customId.slice(DOWNLOADER_PICK_PREFIX.length);
-  const query = rest.replace(/^\d+:/, '').trim();
-  if (!query) {
-    throw new ValidationError('Pilihan lagu tidak valid.');
-  }
-  return query;
 }
 
 function assertDownloaderSetupActor(params: {
@@ -284,11 +270,11 @@ export async function handleDownloaderModalSubmit(params: {
     throw new ValidationError('Form downloader tidak valid.');
   }
   const url = params.data.text.url ?? '';
-  const resolved = await params.useCases.manageDownloader.resolveOrSearch({
+  const result = await params.useCases.manageDownloader.download({
     guildId: params.guildId,
     channelId: params.channelId,
     url,
     scope,
   });
-  return formatDownloaderResolvedMessage(params.guildName, resolved, params.visuals);
+  return formatDownloadedMediaMessage(result, params.visuals);
 }

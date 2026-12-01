@@ -35,6 +35,7 @@ import { PgLevelingRepository } from '../../src/infrastructure/persistence/pg-le
 import { PgSelfRoleRepository } from '../../src/infrastructure/persistence/pg-self-role.repository.js';
 import { PgTempVoiceRepository } from '../../src/infrastructure/persistence/pg-temp-voice.repository.js';
 import type { AppUseCases } from '../../src/presentation/commands/command-types.js';
+import { formatErrorEmbed } from '../../src/presentation/formatters/common.formatter.js';
 import {
   executeHttpInteraction,
   patchInteractionOriginalMessage,
@@ -134,27 +135,38 @@ export default async function handler(req: Request): Promise<Response> {
     embedGifUrl: env.embedGifUrl,
   };
 
-  const payload = await executeHttpInteraction(interaction, { rest, useCases });
-  const guildId = interaction.guild_id;
-  const ensureRoleTask =
-    guildId && !syncedBotRoleGuilds.has(guildId)
-      ? useCases.manageRoles
-          .ensureBotControlRole(guildId)
-          .then(() => {
-            syncedBotRoleGuilds.add(guildId);
-          })
-          .catch(() => undefined)
-      : Promise.resolve();
+  try {
+    const payload = await executeHttpInteraction(interaction, { rest, useCases });
+    const guildId = interaction.guild_id;
+    const ensureRoleTask =
+      guildId && !syncedBotRoleGuilds.has(guildId)
+        ? useCases.manageRoles
+            .ensureBotControlRole(guildId)
+            .then(() => {
+              syncedBotRoleGuilds.add(guildId);
+            })
+            .catch(() => undefined)
+        : Promise.resolve();
 
-  await Promise.all([
-    patchInteractionOriginalMessage(
-      rest,
-      interaction.application_id,
-      interaction.token,
-      payload,
-    ),
-    ensureRoleTask,
-  ]);
+    await Promise.all([
+      patchInteractionOriginalMessage(
+        rest,
+        interaction.application_id,
+        interaction.token,
+        payload,
+      ),
+      ensureRoleTask,
+    ]);
+  } catch (error) {
+    console.error('Background worker unhandled failure:', error);
+    await patchInteractionOriginalMessage(rest, interaction.application_id, interaction.token, {
+      embeds: [
+        formatErrorEmbed(
+          'Terjadi kendala saat memproses permintaan atau mengunduh media. Silakan coba lagi sebentar.',
+        ).toJSON(),
+      ],
+    }).catch(() => undefined);
+  }
 
   return Response.json({ ok: true });
 }
