@@ -9,6 +9,7 @@ import { LevelMemberUseCase } from '../../src/application/use-cases/level-member
 import { ManageBotProfileUseCase } from '../../src/application/use-cases/manage-bot-profile.use-case.js';
 import { ManageChannelsUseCase } from '../../src/application/use-cases/manage-channels.use-case.js';
 import { ManageDailyGreetingsUseCase } from '../../src/application/use-cases/manage-daily-greetings.use-case.js';
+import { ManageDownloaderUseCase } from '../../src/application/use-cases/manage-downloader.use-case.js';
 import { ManageInvitesUseCase } from '../../src/application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from '../../src/application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from '../../src/application/use-cases/manage-temp-voice.use-case.js';
@@ -20,12 +21,14 @@ import { GeminiStructurePlanner } from '../../src/infrastructure/ai/gemini-struc
 import { GroqStructurePlanner } from '../../src/infrastructure/ai/groq-structure-planner.js';
 import { loadEnvConfig } from '../../src/infrastructure/config/env.js';
 import { DiscordRestGateway } from '../../src/infrastructure/discord/discord-rest-gateway.js';
+import { ApiDownloaderClient } from '../../src/infrastructure/downloader/api-downloader.client.js';
 import { PgBotPresenceRepository } from '../../src/infrastructure/persistence/pg-bot-presence.repository.js';
 import { PgDailyGreetingRepository } from '../../src/infrastructure/persistence/pg-daily-greeting.repository.js';
 import {
   createPgPool,
   ensurePgSchema,
 } from '../../src/infrastructure/persistence/pg-database.js';
+import { PgDownloaderRepository } from '../../src/infrastructure/persistence/pg-downloader.repository.js';
 import { PgGuildConfigRepository } from '../../src/infrastructure/persistence/pg-guild-config.repository.js';
 import { PgInviteRepository } from '../../src/infrastructure/persistence/pg-invite.repository.js';
 import { PgLevelingRepository } from '../../src/infrastructure/persistence/pg-leveling.repository.js';
@@ -98,6 +101,11 @@ export default async function handler(req: Request): Promise<Response> {
   const botPresenceRepo = new PgBotPresenceRepository(pool);
   const tempVoiceRepo = new PgTempVoiceRepository(pool);
   const dailyGreetingRepo = new PgDailyGreetingRepository(pool);
+  const downloaderRepo = new PgDownloaderRepository(pool);
+  const downloaderClient = new ApiDownloaderClient({
+    baseUrl: env.downloaderApiUrl,
+    apiKey: env.downloaderApiKey,
+  });
 
   const structurePlanner = new FallbackStructurePlanner([
     new GroqStructurePlanner(env.groqApiKey, env.groqModel),
@@ -121,6 +129,7 @@ export default async function handler(req: Request): Promise<Response> {
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
     manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
+    manageDownloader: new ManageDownloaderUseCase(downloaderRepo, gateway, downloaderClient),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
     embedGifUrl: env.embedGifUrl,
   };

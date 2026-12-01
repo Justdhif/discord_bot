@@ -1,6 +1,6 @@
 import { PermissionFlagsBits } from 'discord.js';
 
-export const PUBLIC_SLASH_COMMANDS = new Set(['server-stats', 'kick']);
+export const PUBLIC_SLASH_COMMANDS = new Set(['server-stats', 'kick', 'download']);
 
 export const COMMAND_REQUIRED_PERMISSIONS: Record<string, bigint> = {
   'setup-verify': PermissionFlagsBits.ManageGuild,
@@ -8,6 +8,7 @@ export const COMMAND_REQUIRED_PERMISSIONS: Record<string, bigint> = {
   'setup-status': PermissionFlagsBits.ManageGuild,
   'setup-voice': PermissionFlagsBits.ManageChannels,
   'setup-greeting': PermissionFlagsBits.ManageGuild,
+  'setup-downloader': PermissionFlagsBits.ManageChannels,
   'server-stats': PermissionFlagsBits.ManageGuild,
   category: PermissionFlagsBits.ManageChannels,
   channel: PermissionFlagsBits.ManageChannels,

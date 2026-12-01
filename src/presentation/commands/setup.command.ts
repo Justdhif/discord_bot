@@ -16,8 +16,10 @@ import {
 } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
 import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
+import { formatDownloaderSetupBuilderMessage } from '../formatters/downloader.formatter.js';
 import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
 import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
+import { publishGatewayDownloaderPanel } from '../helpers/downloader-handler.js';
 import { publishGatewayTempVoicePanel } from '../helpers/temp-voice-handler.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
@@ -141,6 +143,26 @@ const setupGreetingBuilder = new SlashCommandBuilder()
         { name: 'Morning (Pagi)', value: 'morning' },
         { name: 'Night (Malam)', value: 'night' },
       )
+      .setRequired(false),
+  );
+
+const setupDownloaderBuilder = new SlashCommandBuilder()
+  .setName('setup-downloader')
+  .setDescription('Setup kategori & channel terpisah untuk Media Downloader (Spotify, TikTok, IG)')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((opt) =>
+    opt
+      .setName('category')
+      .setDescription('Kategori terpisah (opsional, buat baru jika kosong)')
+      .addChannelTypes(ChannelType.GuildCategory)
+      .setRequired(false),
+  )
+  .addStringOption((opt) =>
+    opt
+      .setName('channel_name')
+      .setDescription('Nama channel downloader (opsional, default: media downloader)')
+      .setMaxLength(80)
       .setRequired(false),
   );
 
@@ -305,6 +327,56 @@ export const setupGreetingCommand: BotCommand = {
 
     await interaction.editReply({
       embeds: [formatDailyGreetingConfigEmbed(interaction.guild.name, config, preview)],
+    });
+  },
+};
+
+export const setupDownloaderCommand: BotCommand = {
+  name: 'setup-downloader',
+  toJSON: () => setupDownloaderBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guild || !interaction.guildId) return;
+
+    const category = interaction.options.getChannel('category');
+    const channelName = interaction.options.getString('channel_name');
+
+    if (!category && !channelName) {
+      const panel = formatDownloaderSetupBuilderMessage(
+        interaction.guild.name,
+        interaction.user.id,
+        null,
+      );
+      await interaction.reply({
+        embeds: panel.embeds,
+        components: panel.components,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const setupResult = await useCases.manageDownloader.setupChannels({
+      guildId: interaction.guildId,
+      parentId: category?.id ?? null,
+      channelName,
+    });
+
+    const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+    await publishGatewayDownloaderPanel({
+      guild: interaction.guild,
+      setup: setupResult,
+      visuals,
+      useCases,
+    });
+
+    await interaction.editReply({
+      embeds: [
+        formatSuccessEmbed(
+          'Media Downloader Ready',
+          `Channel <#${setupResult.channelId}> (\`${setupResult.channelName}\`) di category <#${setupResult.categoryId}> siap digunakan.`,
+        ),
+      ],
     });
   },
 };

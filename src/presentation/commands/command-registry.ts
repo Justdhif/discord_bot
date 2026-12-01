@@ -5,7 +5,10 @@ import {
   cleanupServerCommand,
 } from './channel.command.js';
 import type { BotCommand } from './command-types.js';
-import { serverStatsCommand } from './community.command.js';
+import {
+  downloadCommand,
+  serverStatsCommand,
+} from './community.command.js';
 import { kickCommand } from './moderation.command.js';
 import {
   giveRoleCommand,
@@ -14,6 +17,7 @@ import {
   takeRoleCommand,
 } from './role.command.js';
 import {
+  setupDownloaderCommand,
   setupGreetingCommand,
   setupStatsCommand,
   setupStatusCommand,
@@ -27,6 +31,7 @@ export const BOT_COMMANDS: BotCommand[] = [
   setupStatusCommand,
   setupVoiceCommand,
   setupGreetingCommand,
+  setupDownloaderCommand,
   categoryCommand,
   channelCommand,
   cleanupServerCommand,
@@ -35,6 +40,7 @@ export const BOT_COMMANDS: BotCommand[] = [
   takeRoleCommand,
   rolePanelCommand,
   serverStatsCommand,
+  downloadCommand,
   kickCommand,
 ];
 

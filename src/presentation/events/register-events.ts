@@ -1,4 +1,5 @@
 import {
+  AttachmentBuilder,
   type ButtonInteraction,
   type Client,
   Events,
@@ -30,6 +31,17 @@ import {
   handleStatsBuilderComponent,
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
+import {
+  applyDownloaderSetupCategorySelection,
+  buildDownloaderModal,
+  DOWNLOADER_PREFIX,
+  handleDownloaderModalSubmit,
+  isDownloaderModalTrigger,
+  isDownloaderSetupApplyAction,
+  isDownloaderSetupUpdateAction,
+  parseDownloaderSetupApplyCustomId,
+  publishGatewayDownloaderPanel,
+} from '../helpers/downloader-handler.js';
 import {
   applyTempVoiceSetupCategorySelection,
   buildTempVoiceModal,
@@ -455,6 +467,78 @@ export function registerEvents(
           useCases,
         });
         await interaction.editReply({ embeds: result.embeds });
+        return;
+      }
+
+      if (interaction.isChannelSelectMenu() && isDownloaderSetupUpdateAction(interaction.customId)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        const panel = applyDownloaderSetupCategorySelection({
+          guildName: interaction.guild.name,
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          values: interaction.values,
+          policy: useCases.accessPolicy,
+        });
+        await interaction.update({ embeds: panel.embeds, components: panel.components });
+        return;
+      }
+
+      if (interaction.isButton() && isDownloaderSetupApplyAction(interaction.customId)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        const { categoryId } = parseDownloaderSetupApplyCustomId({
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          policy: useCases.accessPolicy,
+        });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const setupResult = await useCases.manageDownloader.setupChannels({
+          guildId: interaction.guildId,
+          parentId: categoryId,
+          channelName: null,
+        });
+        const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+        await publishGatewayDownloaderPanel({
+          guild: interaction.guild,
+          setup: setupResult,
+          visuals,
+          useCases,
+        });
+        await interaction.editReply({
+          embeds: [
+            formatSuccessEmbed(
+              'Media Downloader Ready',
+              `Channel <#${setupResult.channelId}> (\`${setupResult.channelName}\`) di category <#${setupResult.categoryId}> siap digunakan.`,
+            ),
+          ],
+        });
+        return;
+      }
+
+      if (interaction.isButton() && isDownloaderModalTrigger(interaction.customId)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        await interaction.showModal(buildDownloaderModal());
+        return;
+      }
+
+      if (interaction.isModalSubmit() && interaction.customId.startsWith(DOWNLOADER_PREFIX)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        await interaction.deferReply();
+        const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+        const result = await handleDownloaderModalSubmit({
+          guildId: interaction.guildId,
+          channelId: interaction.channelId,
+          customId: interaction.customId,
+          data: extractModalData(interaction),
+          visuals,
+          useCases,
+        });
+        await interaction.editReply({
+          embeds: result.embeds,
+          components: result.components,
+          files: result.files.map((file) => new AttachmentBuilder(Buffer.from(file.data), { name: file.name })),
+        });
         return;
       }
 

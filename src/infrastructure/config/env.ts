@@ -13,6 +13,8 @@ export interface EnvConfig {
   groqModel: string;
   geminiApiKey: string | null;
   geminiModel: string;
+  downloaderApiUrl: string;
+  downloaderApiKey: string | null;
 }
 
 const DEFAULT_REPO_EMBED_GIF_URL =
@@ -42,6 +44,10 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
   const groqModel = env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b';
   const geminiApiKey = env.GEMINI_API_KEY?.trim() || null;
   const geminiModel = env.GEMINI_MODEL?.trim() || 'gemini-flash-lite-latest';
+  const downloaderApiUrl =
+    validateOptionalBannerUrl(env.DOWNLOADER_API_URL, 'Downloader API') ??
+    'https://api-downloader.netlify.app';
+  const downloaderApiKey = env.DOWNLOADER_API_KEY?.trim() || null;
 
   if (!discordToken) {
     throw new Error('Missing required environment variable: DISCORD_TOKEN');
@@ -65,5 +71,7 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
     groqModel,
     geminiApiKey,
     geminiModel,
+    downloaderApiUrl,
+    downloaderApiKey,
   };
 }

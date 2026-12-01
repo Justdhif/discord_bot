@@ -96,5 +96,12 @@ export async function ensurePgSchema(pool: Pool): Promise<void> {
       last_morning_date TEXT,
       last_night_date TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS downloader_configs (
+      guild_id TEXT PRIMARY KEY,
+      category_id TEXT,
+      channel_id TEXT NOT NULL,
+      panel_message_id TEXT NOT NULL
+    );
   `);
 }

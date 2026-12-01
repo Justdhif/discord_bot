@@ -52,6 +52,11 @@ import {
   formatErrorEmbed,
   formatSuccessEmbed,
 } from '../formatters/common.formatter.js';
+import {
+  formatDownloadedMediaMessage,
+  formatDownloaderPanelMessage,
+  formatDownloaderSetupBuilderMessage,
+} from '../formatters/downloader.formatter.js';
 import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
 import {
   formatVerifyPanelMessage,
@@ -74,6 +79,16 @@ import {
   isStatsUpdateAction,
 } from '../helpers/stats-builder-handler.js';
 import {
+  applyDownloaderSetupCategorySelection,
+  buildDownloaderModal,
+  DOWNLOADER_PREFIX,
+  handleDownloaderModalSubmit,
+  isDownloaderModalTrigger,
+  isDownloaderSetupApplyAction,
+  isDownloaderSetupUpdateAction,
+  parseDownloaderSetupApplyCustomId,
+} from '../helpers/downloader-handler.js';
+import {
   applyTempVoiceSetupCategorySelection,
   buildTempVoiceModal,
   handleTempVoiceComponent,
@@ -93,6 +108,7 @@ import {
 export interface HttpInteractionPayload {
   embeds: Array<ReturnType<EmbedBuilder['toJSON']>>;
   components?: unknown[];
+  files?: Array<{ name: string; data: Uint8Array; contentType?: string }>;
   flags?: number;
 }
 
@@ -263,6 +279,54 @@ export function tryExecuteFastHttpInteraction(
 
     if (
       interaction.type === InteractionType.MessageComponent &&
+      isDownloaderModalTrigger(interaction.data?.custom_id ?? '')
+    ) {
+      const userId = interaction.member?.user.id ?? interaction.user?.id;
+      if (!interaction.guild_id || !userId) {
+        throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
+      }
+      const modalJson = buildDownloaderModal().toJSON();
+      return {
+        type: InteractionResponseType.Modal,
+        data: {
+          custom_id: modalJson.custom_id,
+          title: modalJson.title,
+          components: modalJson.components,
+        },
+      };
+    }
+
+    if (
+      interaction.type === InteractionType.MessageComponent &&
+      isDownloaderSetupUpdateAction(interaction.data?.custom_id ?? '')
+    ) {
+      const userId = interaction.member?.user.id ?? interaction.user?.id;
+      if (!interaction.guild_id || !userId) {
+        throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
+      }
+      const memberPerms = interaction.member?.permissions
+        ? BigInt(interaction.member.permissions)
+        : null;
+      const values = 'values' in interaction.data ? interaction.data.values : [];
+      const panel = applyDownloaderSetupCategorySelection({
+        guildName: readGuildLabelFromMessage(interaction),
+        actorId: userId,
+        memberPermissionBits: memberPerms,
+        customId: interaction.data.custom_id,
+        values,
+        policy,
+      });
+      return {
+        type: InteractionResponseType.UpdateMessage,
+        data: {
+          embeds: panel.embeds.map((e) => e.toJSON()),
+          components: panel.components.map((c) => c.toJSON()),
+        },
+      };
+    }
+
+    if (
+      interaction.type === InteractionType.MessageComponent &&
       isTempVoiceSetupUpdateAction(interaction.data?.custom_id ?? '')
     ) {
       const userId = interaction.member?.user.id ?? interaction.user?.id;
@@ -347,6 +411,12 @@ export function isEphemeralHttpInteraction(interaction: APIInteraction): boolean
   if (interaction.type === InteractionType.ApplicationCommand) {
     return !PUBLIC_SLASH_COMMANDS.has(interaction.data.name);
   }
+  if (
+    interaction.type === InteractionType.ModalSubmit &&
+    interaction.data.custom_id.startsWith(DOWNLOADER_PREFIX)
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -357,7 +427,8 @@ export function resolveInitialHttpAck(interaction: APIInteraction): {
   if (
     interaction.type === InteractionType.MessageComponent &&
     (isStatsUpdateAction(interaction.data?.custom_id ?? '') ||
-      isTempVoiceSetupUpdateAction(interaction.data?.custom_id ?? ''))
+      isTempVoiceSetupUpdateAction(interaction.data?.custom_id ?? '') ||
+      isDownloaderSetupUpdateAction(interaction.data?.custom_id ?? ''))
   ) {
     return { type: InteractionResponseType.DeferredMessageUpdate };
   }
@@ -540,6 +611,38 @@ async function publishHttpTempVoicePanel(params: {
   });
 }
 
+async function publishHttpDownloaderPanel(params: {
+  runtime: HttpInteractionRuntime;
+  guildId: string;
+  guildInfo: { name: string; iconUrl: string | null };
+  member: { user: APIUser; roles?: readonly string[] } | undefined;
+  setup: {
+    categoryId: string | null;
+    channelId: string;
+  };
+}): Promise<void> {
+  const visuals = params.member
+    ? await fetchHttpPublicVisuals(
+        params.runtime.rest,
+        params.guildId,
+        params.member,
+        params.guildInfo,
+        params.runtime.useCases.embedGifUrl,
+      )
+    : undefined;
+  const sent = await sendChannelPayload(
+    params.runtime.rest,
+    params.setup.channelId,
+    formatDownloaderPanelMessage(params.guildInfo.name, params.setup.channelId, visuals),
+  );
+  await params.runtime.useCases.manageDownloader.saveConfig({
+    guildId: params.guildId,
+    categoryId: params.setup.categoryId,
+    channelId: params.setup.channelId,
+    panelMessageId: sent.id,
+  });
+}
+
 async function handleChatCommand(
   interaction: APIChatInputApplicationCommandInteraction,
   runtime: HttpInteractionRuntime,
@@ -685,6 +788,44 @@ async function handleChatCommand(
     };
   }
 
+  if (commandName === 'setup-downloader') {
+    const parentId = options.getSnowflake('category');
+    const channelName = options.getString('channel_name');
+
+    if (!parentId && !channelName) {
+      const guildInfo = await fetchGuildSummary(rest, guildId);
+      const panel = formatDownloaderSetupBuilderMessage(guildInfo.name, member.user.id, null);
+      return {
+        embeds: panel.embeds.map((e) => e.toJSON()),
+        components: panel.components.map((c) => c.toJSON()),
+      };
+    }
+
+    const [guildInfo, setupResult] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
+      useCases.manageDownloader.setupChannels({
+        guildId,
+        parentId,
+        channelName,
+      }),
+    ]);
+    await publishHttpDownloaderPanel({
+      runtime,
+      guildId,
+      guildInfo,
+      member,
+      setup: setupResult,
+    });
+    return {
+      embeds: [
+        formatSuccessEmbed(
+          'Media Downloader Ready',
+          `Channel <#${setupResult.channelId}> (\`${setupResult.channelName}\`) di category <#${setupResult.categoryId}> siap digunakan.`,
+        ).toJSON(),
+      ],
+    };
+  }
+
   if (commandName in COMMAND_TO_MGMT_ENTITY) {
     const panel = buildManageHubPanel(COMMAND_TO_MGMT_ENTITY[commandName]!, member.user.id);
     return {
@@ -793,6 +934,25 @@ async function handleChatCommand(
     };
   }
 
+  if (commandName === 'download') {
+    const url = options.getRequiredString('url');
+    const [guildInfo, result] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
+      useCases.manageDownloader.download({
+        guildId,
+        channelId: interaction.channel_id ?? null,
+        url,
+      }),
+    ]);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
+    const formatted = formatDownloadedMediaMessage(result, visuals);
+    return {
+      embeds: formatted.embeds.map((e) => e.toJSON()),
+      components: formatted.components.map((c) => c.toJSON()),
+      files: formatted.files,
+    };
+  }
+
   if (commandName === 'kick') {
     const target = options.getResolvedUser('member');
     const targetId = target?.id ?? options.getRequiredSnowflake('member');
@@ -856,6 +1016,61 @@ async function handleComponentInteraction(
       useCases: runtime.useCases,
     });
     return { embeds: result.embeds.map((e) => e.toJSON()) };
+  }
+
+  if (isDownloaderSetupUpdateAction(customId)) {
+    const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
+    const values = 'values' in interaction.data ? interaction.data.values : [];
+    const memberPerms = interaction.member?.permissions
+      ? BigInt(interaction.member.permissions)
+      : null;
+    const panel = applyDownloaderSetupCategorySelection({
+      guildName: guildInfo.name,
+      actorId: userId,
+      memberPermissionBits: memberPerms,
+      customId,
+      values,
+      policy: runtime.useCases.accessPolicy,
+    });
+    return {
+      embeds: panel.embeds.map((e) => e.toJSON()),
+      components: panel.components.map((c) => c.toJSON()),
+    };
+  }
+
+  if (isDownloaderSetupApplyAction(customId)) {
+    const memberPerms = interaction.member?.permissions
+      ? BigInt(interaction.member.permissions)
+      : null;
+    const { categoryId } = parseDownloaderSetupApplyCustomId({
+      actorId: userId,
+      memberPermissionBits: memberPerms,
+      customId,
+      policy: runtime.useCases.accessPolicy,
+    });
+    const [guildInfo, setupResult] = await Promise.all([
+      fetchGuildSummary(runtime.rest, guildId),
+      runtime.useCases.manageDownloader.setupChannels({
+        guildId,
+        parentId: categoryId,
+        channelName: null,
+      }),
+    ]);
+    await publishHttpDownloaderPanel({
+      runtime,
+      guildId,
+      guildInfo,
+      member: interaction.member,
+      setup: setupResult,
+    });
+    return {
+      embeds: [
+        formatSuccessEmbed(
+          'Media Downloader Ready',
+          `Channel <#${setupResult.channelId}> (\`${setupResult.channelName}\`) di category <#${setupResult.categoryId}> siap digunakan.`,
+        ).toJSON(),
+      ],
+    };
   }
 
   if (isTempVoiceSetupUpdateAction(customId)) {
@@ -1015,6 +1230,32 @@ export async function executeHttpInteraction(
       if (!guildId || !userId) {
         throw new ValidationError('Form ini hanya dapat digunakan di dalam server.');
       }
+      if (modal.data.custom_id.startsWith(DOWNLOADER_PREFIX)) {
+        const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
+        const visuals = modal.member
+          ? await fetchHttpPublicVisuals(
+              runtime.rest,
+              guildId,
+              modal.member,
+              guildInfo,
+              runtime.useCases.embedGifUrl,
+            )
+          : undefined;
+        const result = await handleDownloaderModalSubmit({
+          guildId,
+          channelId: modal.channel_id ?? null,
+          customId: modal.data.custom_id,
+          data: extractModalData(modal),
+          visuals,
+          useCases: runtime.useCases,
+        });
+        return {
+          embeds: result.embeds.map((e) => e.toJSON()),
+          components: result.components.map((c) => c.toJSON()),
+          files: result.files,
+        };
+      }
+
       if (modal.data.custom_id.startsWith(TEMP_VOICE_PREFIX)) {
         const result = await handleTempVoiceModalSubmit({
           guildId,
@@ -1075,5 +1316,10 @@ export async function patchInteractionOriginalMessage(
       components: payload.components ?? [],
       flags: payload.flags,
     },
+    files: payload.files?.map((file) => ({
+      name: file.name,
+      data: Buffer.from(file.data),
+      contentType: file.contentType,
+    })),
   });
 }

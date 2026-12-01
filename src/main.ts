@@ -9,6 +9,7 @@ import { LevelMemberUseCase } from './application/use-cases/level-member.use-cas
 import { ManageBotProfileUseCase } from './application/use-cases/manage-bot-profile.use-case.js';
 import { ManageChannelsUseCase } from './application/use-cases/manage-channels.use-case.js';
 import { ManageDailyGreetingsUseCase } from './application/use-cases/manage-daily-greetings.use-case.js';
+import { ManageDownloaderUseCase } from './application/use-cases/manage-downloader.use-case.js';
 import { ManageInvitesUseCase } from './application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from './application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from './application/use-cases/manage-temp-voice.use-case.js';
@@ -19,6 +20,7 @@ import { GeminiStructurePlanner } from './infrastructure/ai/gemini-structure-pla
 import { GroqStructurePlanner } from './infrastructure/ai/groq-structure-planner.js';
 import { loadEnvConfig } from './infrastructure/config/env.js';
 import { DiscordGuildGateway } from './infrastructure/discord/discord-guild-gateway.js';
+import { ApiDownloaderClient } from './infrastructure/downloader/api-downloader.client.js';
 import { InviteCache } from './infrastructure/discord/invite-cache.js';
 import { CanvasBannerRenderer } from './infrastructure/media/canvas-banner-renderer.js';
 import { PgBotPresenceRepository } from './infrastructure/persistence/pg-bot-presence.repository.js';
@@ -27,6 +29,7 @@ import {
   createPgPool,
   ensurePgSchema,
 } from './infrastructure/persistence/pg-database.js';
+import { PgDownloaderRepository } from './infrastructure/persistence/pg-downloader.repository.js';
 import { PgGuildConfigRepository } from './infrastructure/persistence/pg-guild-config.repository.js';
 import { PgInviteRepository } from './infrastructure/persistence/pg-invite.repository.js';
 import { PgLevelingRepository } from './infrastructure/persistence/pg-leveling.repository.js';
@@ -59,8 +62,13 @@ async function bootstrap(): Promise<void> {
   const botPresenceRepo = new PgBotPresenceRepository(pool);
   const tempVoiceRepo = new PgTempVoiceRepository(pool);
   const dailyGreetingRepo = new PgDailyGreetingRepository(pool);
+  const downloaderRepo = new PgDownloaderRepository(pool);
 
   const gateway = new DiscordGuildGateway(client);
+  const downloaderClient = new ApiDownloaderClient({
+    baseUrl: env.downloaderApiUrl,
+    apiKey: env.downloaderApiKey,
+  });
   const inviteCache = new InviteCache();
   const structurePlanner = new FallbackStructurePlanner([
     new GroqStructurePlanner(env.groqApiKey, env.groqModel),
@@ -85,6 +93,7 @@ async function bootstrap(): Promise<void> {
     manageBotProfile: new ManageBotProfileUseCase(gateway, botPresenceRepo),
     manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
+    manageDownloader: new ManageDownloaderUseCase(downloaderRepo, gateway, downloaderClient),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
     embedGifUrl: env.embedGifUrl,
   };

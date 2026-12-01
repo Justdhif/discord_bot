@@ -1,9 +1,11 @@
 import {
+  AttachmentBuilder,
   InteractionContextType,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
 import { formatServerStatsEmbed } from '../formatters/admin.formatter.js';
+import { formatDownloadedMediaMessage } from '../formatters/downloader.formatter.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
@@ -34,6 +36,43 @@ export const serverStatsCommand: BotCommand = {
     ]);
     await interaction.editReply({
       embeds: [formatServerStatsEmbed(counts, undefined, visuals)],
+    });
+  },
+};
+
+const downloadBuilder = new SlashCommandBuilder()
+  .setName('download')
+  .setDescription('Unduh media dari link Spotify Track, TikTok, atau Instagram')
+  .setContexts(InteractionContextType.Guild)
+  .addStringOption((opt) =>
+    opt
+      .setName('url')
+      .setDescription('Link lagu Spotify (/track/...), TikTok, atau Instagram')
+      .setMaxLength(500)
+      .setRequired(true),
+  );
+
+export const downloadCommand: BotCommand = {
+  name: 'download',
+  toJSON: () => downloadBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    const url = interaction.options.getString('url', true);
+    await interaction.deferReply();
+
+    const [result, visuals] = await Promise.all([
+      useCases.manageDownloader.download({
+        guildId: interaction.guildId,
+        channelId: interaction.channelId,
+        url,
+      }),
+      buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
+    ]);
+    const formatted = formatDownloadedMediaMessage(result, visuals);
+    await interaction.editReply({
+      embeds: formatted.embeds,
+      components: formatted.components,
+      files: formatted.files.map((file) => new AttachmentBuilder(Buffer.from(file.data), { name: file.name })),
     });
   },
 };
