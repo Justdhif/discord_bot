@@ -601,6 +601,23 @@ export function formatDeletedTargetEmbed(params: {
   );
 }
 
+const TEMP_VOICE_CONTROL_ROWS: ReadonlyArray<ReadonlyArray<{ id: string; emoji: string; label: string }>> = [
+  [
+    { id: 'tv:rename', emoji: '✏️', label: 'Rename' },
+    { id: 'tv:limit', emoji: '👥', label: 'Limit' },
+    { id: 'tv:lock', emoji: '🔒', label: 'Lock' },
+    { id: 'tv:unlock', emoji: '🔓', label: 'Unlock' },
+    { id: 'tv:visibility', emoji: '👁️', label: 'Hide/Show' },
+  ],
+  [
+    { id: 'tv:permit', emoji: '✅', label: 'Permit' },
+    { id: 'tv:kick', emoji: '🚫', label: 'Kick' },
+    { id: 'tv:claim', emoji: '👑', label: 'Claim' },
+    { id: 'tv:transfer', emoji: '🔁', label: 'Transfer' },
+    { id: 'tv:info', emoji: 'ℹ️', label: 'Info' },
+  ],
+];
+
 export function formatTempVoiceControlMessage(
   guildName: string,
   hubChannelId: string,
@@ -609,6 +626,10 @@ export function formatTempVoiceControlMessage(
   embeds: EmbedBuilder[];
   components: Array<ActionRowBuilder<ButtonBuilder>>;
 } {
+  const legendLines = TEMP_VOICE_CONTROL_ROWS.map(
+    (row) => `${GLYPHS.branch} ${row.map((btn) => `${btn.emoji} ${btn.label}`).join(` ${GLYPHS.dot} `)}`,
+  );
+
   const embed = applyPublicEmbedVisuals(
     createThemeEmbed('info', 'Voice Room Control', GLYPHS.anchor).setDescription(
       [
@@ -616,12 +637,11 @@ export function formatTempVoiceControlMessage(
         '',
         sectionLabel('cara pakai'),
         `${GLYPHS.pointer} Masuk ke <#${hubChannelId}> untuk membuat voice room pribadi otomatis.`,
-        `${GLYPHS.branch} Gunakan tombol di bawah selama Anda berada di dalam room.`,
+        `${GLYPHS.branch} Gunakan tombol ikon di bawah selama Anda berada di dalam room.`,
         '',
         GLYPHS.divider,
         sectionLabel('kontrol tersedia'),
-        `${GLYPHS.branch} **Rename / Limit / Lock / Unlock / Hide-Show** ${GLYPHS.dot} Atur room Anda`,
-        `${GLYPHS.branch} **Permit / Kick / Claim / Transfer / Info** ${GLYPHS.dot} Kelola akses & pemilik`,
+        ...legendLines,
         '',
         subtext('Room kosong otomatis terhapus setelah seluruh member keluar.'),
       ].join('\n'),
@@ -629,23 +649,18 @@ export function formatTempVoiceControlMessage(
     visuals,
   );
 
-  const row1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId('tv:rename').setLabel('Rename').setEmoji('✏️').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('tv:limit').setLabel('Limit').setEmoji('👥').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('tv:lock').setLabel('Lock').setEmoji('🔒').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('tv:unlock').setLabel('Unlock').setEmoji('🔓').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('tv:visibility').setLabel('Hide/Show').setEmoji('👁️').setStyle(ButtonStyle.Secondary),
+  const components = TEMP_VOICE_CONTROL_ROWS.map((row) =>
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      ...row.map((btn) =>
+        new ButtonBuilder()
+          .setCustomId(btn.id)
+          .setEmoji(btn.emoji)
+          .setStyle(ButtonStyle.Secondary),
+      ),
+    ),
   );
 
-  const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId('tv:permit').setLabel('Permit').setEmoji('✅').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('tv:kick').setLabel('Kick/Block').setEmoji('🚫').setStyle(ButtonStyle.Danger),
-    new ButtonBuilder().setCustomId('tv:claim').setLabel('Claim').setEmoji('👑').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId('tv:transfer').setLabel('Transfer').setEmoji('🔁').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId('tv:info').setLabel('Info').setEmoji('ℹ️').setStyle(ButtonStyle.Secondary),
-  );
-
-  return { embeds: [embed], components: [row1, row2] };
+  return { embeds: [embed], components };
 }
 
 export function formatTempVoiceSetupBuilderMessage(
