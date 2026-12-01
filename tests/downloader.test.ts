@@ -71,8 +71,8 @@ function createDownloaderHarness(fetchFn: typeof fetch) {
   };
 }
 
-describe('Media Downloader (Spotify, TikTok, Instagram)', () => {
-  it('validates Spotify track, TikTok, and Instagram URLs and rejects invalid/playlist URLs', () => {
+describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => {
+  it('validates Spotify, YouTube, TikTok, Instagram, and song queries while rejecting invalid/playlist URLs', () => {
     assert.deepEqual(
       parseDownloaderUrl('https://open.spotify.com/intl-id/track/2FZIabCRMEWAYfN69Ijn1U?si=abc'),
       {
@@ -84,6 +84,14 @@ describe('Media Downloader (Spotify, TikTok, Instagram)', () => {
       platform: 'spotify',
       canonicalUrl: 'https://open.spotify.com/track/2FZIabCRMEWAYfN69Ijn1U',
     });
+    assert.deepEqual(parseDownloaderUrl('https://youtu.be/RxiTWxP9Xf4?si=xyz'), {
+      platform: 'youtube',
+      canonicalUrl: 'https://www.youtube.com/watch?v=RxiTWxP9Xf4',
+    });
+    assert.deepEqual(parseDownloaderUrl('https://music.youtube.com/watch?v=RxiTWxP9Xf4&list=RD'), {
+      platform: 'youtube',
+      canonicalUrl: 'https://www.youtube.com/watch?v=RxiTWxP9Xf4',
+    });
     assert.deepEqual(parseDownloaderUrl('https://tt.site/t/ZSk123abc'), {
       platform: 'tiktok',
       canonicalUrl: 'https://vt.tiktok.com/ZSk123abc',
@@ -92,51 +100,120 @@ describe('Media Downloader (Spotify, TikTok, Instagram)', () => {
       platform: 'instagram',
       canonicalUrl: 'https://www.instagram.com/reel/Dc8-_DptXHe/',
     });
+    assert.deepEqual(parseDownloaderUrl('  homesick wave to earth  '), {
+      platform: 'query',
+      canonicalUrl: 'homesick wave to earth',
+    });
 
     assert.throws(
       () => parseDownloaderUrl('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M'),
       ValidationError,
     );
+    assert.throws(() => parseDownloaderUrl('https://www.youtube.com/@wavetoearth'), ValidationError);
     assert.throws(() => parseDownloaderUrl('https://example.com/file.mp4'), ValidationError);
   });
 
-  it('sets up dedicated category + channel, enforces channel restriction, and downloads via HTTP', async () => {
+  it('sets up dedicated category + channel, enforces channel restriction, and downloads via /api/play and /api/tiktok', async () => {
     const fakeMp3 = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00, 0x00]);
+    const fakeMp4 = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
     const apiRequests: Array<{ url: string; apiKey: string | null }> = [];
+    const longLyrics = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}: all my days belong to you`).join('\n');
 
     const stubFetch: typeof fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
       const headers = new Headers(init?.headers);
-      if (url.startsWith('https://api-downloader.netlify.app/api/')) {
+      if (url.startsWith('https://api-downloader.netlify.app/api/play?')) {
         apiRequests.push({ url, apiKey: headers.get('x-api-key') });
+        const parsed = new URL(url);
+        const query = parsed.searchParams.get('q') ?? '';
+        const isQuerySearch = query === 'homesick wave to earth';
         return Response.json({
           success: true,
-          provider: 'spotisaver',
+          provider: 'youtube-play',
           data: {
             title: 'homesick',
             artist: 'wave to earth',
             album: '0.1 flaws and all.',
+            duration: '3:52',
             thumbnail: 'https://i.scdn.co/image/cover.jpg',
             type: 'audio',
-            primaryDownload: {
-              url: 'https://cdn.example.com/homesick.mp3',
+            audio: {
+              url: isQuerySearch
+                ? 'https://cdn.example.com/homesick-query.mp3'
+                : 'https://cdn.example.com/blocked.mp3',
+              streamUrl: 'https://api-downloader.netlify.app/api/audio/stream?q=homesick%20wave%20to%20earth',
+              streamPath: '/api/audio/stream?q=homesick%20wave%20to%20earth',
               type: 'audio',
-              quality: '320kbps',
+              quality: '128kbps',
+            },
+            lyrics: {
+              trackName: 'homesick',
+              artistName: 'wave to earth',
+              plainLyrics: isQuerySearch ? longLyrics : 'I wanna go home\nAll my days are gray',
+              lines: [],
+            },
+          },
+        });
+      }
+      if (url.startsWith('https://api-downloader.netlify.app/api/tiktok/download?')) {
+        apiRequests.push({ url, apiKey: headers.get('x-api-key') });
+        return Response.json({
+          success: true,
+          provider: 'tiktok',
+          data: {
+            title: 'Late night acoustic session',
+            author: 'Wave To Earth',
+            authorProfile: {
+              name: 'Wave To Earth',
+              username: 'wavetoearth',
+              avatar: 'https://cdn.example.com/avatar.jpg',
+            },
+            caption: 'live acoustic clip #indie',
+            duration: '0:42',
+            mediaCount: 1,
+            stats: {
+              views: 125000,
+              likes: 18400,
+              comments: 312,
+              shares: 940,
+            },
+            thumbnail: 'https://cdn.example.com/tt-cover.jpg',
+            type: 'video',
+            primaryDownload: {
+              url: 'https://cdn.example.com/tt-clip.mp4',
+              type: 'video',
+              quality: 'HD',
             },
             downloads: [
               {
-                url: 'https://cdn.example.com/homesick.mp3',
-                type: 'audio',
-                quality: '320kbps',
+                url: 'https://cdn.example.com/tt-clip.mp4',
+                type: 'video',
+                quality: 'HD',
               },
             ],
           },
         });
       }
-      if (url === 'https://cdn.example.com/homesick.mp3') {
+      if (url === 'https://cdn.example.com/blocked.mp3') {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (url === 'https://api-downloader.netlify.app/api/audio/stream?q=homesick%20wave%20to%20earth') {
+        apiRequests.push({ url, apiKey: headers.get('x-api-key') });
         return new Response(fakeMp3, {
           status: 200,
           headers: { 'content-type': 'audio/mpeg' },
+        });
+      }
+      if (url === 'https://cdn.example.com/homesick-query.mp3') {
+        return new Response(fakeMp3, {
+          status: 200,
+          headers: { 'content-type': 'audio/mpeg' },
+        });
+      }
+      if (url === 'https://cdn.example.com/tt-clip.mp4') {
+        return new Response(fakeMp4, {
+          status: 200,
+          headers: { 'content-type': 'video/mp4' },
         });
       }
       return new Response('Not Found', { status: 404 });
@@ -266,9 +343,50 @@ describe('Media Downloader (Spotify, TikTok, Instagram)', () => {
     assert.equal(resolveInitialHttpAck(modalDownload).data?.flags, undefined);
     const dlRes = await executeHttpInteraction(modalDownload, { rest, useCases });
     assert.equal(dlRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
+    assert.ok(dlRes.embeds[0]?.description?.includes('I wanna go home'));
+    assert.equal(dlRes.files?.length, 1);
     assert.equal(dlRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');
     assert.deepEqual(dlRes.files?.[0]?.data, fakeMp3);
     assert.equal(apiRequests[0]?.apiKey, 'secret-key');
-    assert.ok(apiRequests[0]?.url.includes('/api/spotify/download?url='));
+    assert.ok(apiRequests[0]?.url.includes('/api/play?q='));
+    assert.equal(apiRequests[1]?.url, 'https://api-downloader.netlify.app/api/audio/stream?q=homesick%20wave%20to%20earth');
+    assert.equal(apiRequests[1]?.apiKey, 'secret-key');
+
+    const queryDownload = {
+      ...wrongChannelDownload,
+      id: 'int-dl-query',
+      channel_id: cfg.channelId,
+      data: {
+        id: 'cmd-dl',
+        name: 'download',
+        type: 1,
+        options: [{ name: 'query', type: 3, value: 'homesick wave to earth' }],
+      },
+    } as unknown as APIInteraction;
+    const queryRes = await executeHttpInteraction(queryDownload, { rest, useCases });
+    assert.equal(queryRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
+    assert.equal(queryRes.files?.length, 2);
+    assert.equal(queryRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');
+    assert.equal(queryRes.files?.[1]?.name, 'lyrics.txt');
+
+    const tiktokDownload = {
+      ...wrongChannelDownload,
+      id: 'int-dl-tt',
+      channel_id: cfg.channelId,
+      data: {
+        id: 'cmd-dl',
+        name: 'download',
+        type: 1,
+        options: [{ name: 'query', type: 3, value: 'https://vt.tiktok.com/ZSk123abc' }],
+      },
+    } as unknown as APIInteraction;
+    const ttRes = await executeHttpInteraction(tiktokDownload, { rest, useCases });
+    assert.equal(ttRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
+    assert.ok(ttRes.embeds[0]?.description?.includes('@wavetoearth'));
+    assert.ok(ttRes.embeds[0]?.description?.includes('👁️ `125K`'));
+    assert.ok(ttRes.embeds[0]?.description?.includes('❤️ `18.4K`'));
+    assert.ok(ttRes.embeds[0]?.description?.includes('live acoustic clip #indie'));
+    assert.equal(ttRes.files?.[0]?.name, 'wave-to-earth-late-night-acoustic-session.mp4');
+    assert.deepEqual(ttRes.files?.[0]?.data, fakeMp4);
   });
 });

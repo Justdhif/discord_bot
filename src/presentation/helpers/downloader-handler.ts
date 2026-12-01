@@ -102,12 +102,12 @@ export function buildDownloaderModal(): ModalBuilder {
     .setTitle('Media Downloader')
     .addLabelComponents(
       new LabelBuilder()
-        .setLabel('Link Spotify Track / TikTok / Instagram')
+        .setLabel('Link Media atau Judul Lagu + Artis')
         .setTextInputComponent(
           new TextInputBuilder()
             .setCustomId('url')
             .setStyle(TextInputStyle.Short)
-            .setPlaceholder('https://open.spotify.com/track/... atau link TikTok / IG')
+            .setPlaceholder('Link Spotify/YouTube/TikTok/IG atau contoh: homesick wave to earth')
             .setMaxLength(500)
             .setRequired(true),
         ),

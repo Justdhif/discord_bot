@@ -42,12 +42,12 @@ export const serverStatsCommand: BotCommand = {
 
 const downloadBuilder = new SlashCommandBuilder()
   .setName('download')
-  .setDescription('Unduh media dari link Spotify Track, TikTok, atau Instagram')
+  .setDescription('Unduh audio + lirik (Spotify/YouTube/Judul) atau video TikTok & Instagram')
   .setContexts(InteractionContextType.Guild)
   .addStringOption((opt) =>
     opt
-      .setName('url')
-      .setDescription('Link lagu Spotify (/track/...), TikTok, atau Instagram')
+      .setName('query')
+      .setDescription('Link Spotify/YouTube/TikTok/IG atau judul lagu + artis')
       .setMaxLength(500)
       .setRequired(true),
   );
@@ -57,7 +57,7 @@ export const downloadCommand: BotCommand = {
   toJSON: () => downloadBuilder.toJSON(),
   async execute(interaction, useCases) {
     if (!interaction.guildId) return;
-    const url = interaction.options.getString('url', true);
+    const url = interaction.options.getString('query', true);
     await interaction.deferReply();
 
     const [result, visuals] = await Promise.all([

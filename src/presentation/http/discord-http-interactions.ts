@@ -935,7 +935,7 @@ async function handleChatCommand(
   }
 
   if (commandName === 'download') {
-    const url = options.getRequiredString('url');
+    const url = options.getString('query') ?? options.getRequiredString('url');
     const [guildInfo, result] = await Promise.all([
       fetchGuildSummary(rest, guildId),
       useCases.manageDownloader.download({

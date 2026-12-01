@@ -2,14 +2,24 @@ import type { DownloaderPlatform } from '../../domain/entities/downloader.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import { requireNonEmptyText } from './input-guards.js';
 
-export interface ValidatedDownloaderUrl {
+export interface ValidatedDownloaderInput {
   platform: DownloaderPlatform;
   canonicalUrl: string;
 }
 
+const URL_LIKE_PREFIX_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const SPOTIFY_TRACK_URI_REGEX = /^spotify:track:([A-Za-z0-9]{22})$/i;
 const SPOTIFY_TRACK_PATH_REGEX =
   /^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?track\/([A-Za-z0-9]{22})\/?$/i;
+const YOUTUBE_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'music.youtube.com',
+  'youtu.be',
+]);
+const YOUTUBE_VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
+const YOUTUBE_PATH_ID_REGEX = /^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})\/?$/i;
 const TIKTOK_HOSTS = new Set([
   'tiktok.com',
   'www.tiktok.com',
@@ -32,24 +42,44 @@ const INSTAGRAM_HOSTS = new Set([
 const INSTAGRAM_PATH_REGEX =
   /^\/(?:[A-Za-z0-9._]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]+)\/?$/i;
 
-export function parseDownloaderUrl(rawUrl: string): ValidatedDownloaderUrl {
-  const trimmed = requireNonEmptyText(rawUrl, 'Link media', 2048);
+function extractYouTubeVideoId(parsed: URL): string | null {
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'youtu.be') {
+    const id = parsed.pathname.replace(/^\/+|\/+$/g, '');
+    return YOUTUBE_VIDEO_ID_REGEX.test(id) ? id : null;
+  }
+  if (parsed.pathname === '/watch') {
+    const id = parsed.searchParams.get('v') ?? '';
+    return YOUTUBE_VIDEO_ID_REGEX.test(id) ? id : null;
+  }
+  const pathMatch = parsed.pathname.match(YOUTUBE_PATH_ID_REGEX);
+  const id = pathMatch?.[1] ?? '';
+  return YOUTUBE_VIDEO_ID_REGEX.test(id) ? id : null;
+}
+
+export function parseDownloaderUrl(rawInput: string): ValidatedDownloaderInput {
+  const trimmed = requireNonEmptyText(rawInput, 'Link media / judul lagu', 2048);
 
   if (trimmed.toLowerCase().startsWith('spotify:')) {
     const match = trimmed.match(SPOTIFY_TRACK_URI_REGEX);
     if (!match?.[1]) {
-      throw new ValidationError('Hanya link lagu Spotify (`open.spotify.com/track/<id>`) yang didukung.');
+      throw new ValidationError('Hanya link lagu Spotify (`spotify:track:<id>`) yang didukung.');
     }
     return { platform: 'spotify', canonicalUrl: `https://open.spotify.com/track/${match[1]}` };
+  }
+
+  if (!URL_LIKE_PREFIX_REGEX.test(trimmed)) {
+    return {
+      platform: 'query',
+      canonicalUrl: requireNonEmptyText(trimmed, 'Judul lagu / artis', 200),
+    };
   }
 
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
-    throw new ValidationError(
-      'Link tidak valid. Kirim URL **Spotify Track**, **TikTok**, atau **Instagram** (`https://...`).',
-    );
+    throw new ValidationError('Format URL tidak valid.');
   }
 
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
@@ -66,6 +96,16 @@ export function parseDownloaderUrl(rawUrl: string): ValidatedDownloaderUrl {
       );
     }
     return { platform: 'spotify', canonicalUrl: `https://open.spotify.com/track/${match[1]}` };
+  }
+
+  if (YOUTUBE_HOSTS.has(host)) {
+    const videoId = extractYouTubeVideoId(parsed);
+    if (!videoId) {
+      throw new ValidationError(
+        'Hanya mendukung link video YouTube (`youtube.com/watch?v=...` atau `youtu.be/...`).',
+      );
+    }
+    return { platform: 'youtube', canonicalUrl: `https://www.youtube.com/watch?v=${videoId}` };
   }
 
   if (TIKTOK_HOSTS.has(host)) {
@@ -92,6 +132,6 @@ export function parseDownloaderUrl(rawUrl: string): ValidatedDownloaderUrl {
   }
 
   throw new ValidationError(
-    'Platform tidak didukung. Gunakan link **Spotify Track**, **TikTok**, atau **Instagram**.',
+    'Platform tidak didukung. Gunakan link **Spotify Track**, **YouTube**, **TikTok**, **Instagram**, atau ketik **judul lagu + artis**.',
   );
 }

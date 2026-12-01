@@ -148,7 +148,7 @@ const setupGreetingBuilder = new SlashCommandBuilder()
 
 const setupDownloaderBuilder = new SlashCommandBuilder()
   .setName('setup-downloader')
-  .setDescription('Setup kategori & channel terpisah untuk Media Downloader (Spotify, TikTok, IG)')
+  .setDescription('Setup kategori & channel terpisah untuk Media Downloader (Spotify, YouTube, TikTok, IG)')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
   .setContexts(InteractionContextType.Guild)
   .addChannelOption((opt) =>
