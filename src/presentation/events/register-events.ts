@@ -36,9 +36,12 @@ import {
 import { formatDownloadedMediaMessage } from '../formatters/downloader.formatter.js';
 import {
   applyDownloaderSetupCategorySelection,
+  buildDownloaderLyricsModal,
   buildDownloaderModal,
   DOWNLOADER_PREFIX,
   handleDownloaderModalSubmit,
+  isDownloaderLyricsAction,
+  isDownloaderLyricsModalSubmit,
   isDownloaderModalTrigger,
   isDownloaderPickAction,
   isDownloaderSetupApplyAction,
@@ -540,6 +543,17 @@ export function registerEvents(
       if (interaction.isButton() && isDownloaderModalTrigger(interaction.customId)) {
         if (!interaction.guild || !interaction.guildId) return;
         await interaction.showModal(buildDownloaderModal(interaction.customId));
+        return;
+      }
+
+      if (interaction.isButton() && isDownloaderLyricsAction(interaction.customId)) {
+        if (!interaction.guild || !interaction.guildId) return;
+        await interaction.showModal(await buildDownloaderLyricsModal(interaction.customId));
+        return;
+      }
+
+      if (interaction.isModalSubmit() && isDownloaderLyricsModalSubmit(interaction.customId)) {
+        await interaction.deferUpdate();
         return;
       }
 

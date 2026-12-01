@@ -20,6 +20,10 @@ import type {
 import { ApiDownloaderClient } from '../src/infrastructure/downloader/api-downloader.client.js';
 import type { AppUseCases } from '../src/presentation/commands/command-types.js';
 import {
+  buildDownloaderLyricsModal,
+  isDownloaderLyricsAction,
+} from '../src/presentation/helpers/downloader-handler.js';
+import {
   executeHttpInteraction,
   isEphemeralHttpInteraction,
   resolveInitialHttpAck,
@@ -156,6 +160,9 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
         });
       }
       if (url.startsWith('https://itunes.apple.com/search?')) {
+        if (url.includes('nevoursness')) {
+          return Response.json({ results: [] });
+        }
         return Response.json({
           results: [
             {
@@ -181,6 +188,15 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
             },
           ],
         });
+      }
+      if (url.startsWith('https://lrclib.net/api/search?')) {
+        return Response.json([
+          {
+            trackName: 'homesick',
+            artistName: 'wave to earth',
+            plainLyrics: 'I wanna go home\nAll my days are gray',
+          },
+        ]);
       }
       if (url.startsWith('https://api-downloader.netlify.app/api/tiktok/download?')) {
         apiRequests.push({ url, apiKey: headers.get('x-api-key') });
@@ -399,10 +415,31 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     assert.equal(resolveInitialHttpAck(modalDownload).data?.flags, undefined);
     const dlRes = await executeHttpInteraction(modalDownload, { rest, useCases });
     assert.equal(dlRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
-    assert.ok(dlRes.embeds[0]?.description?.includes('I wanna go home'));
+    assert.ok(!dlRes.embeds[0]?.description?.includes('I wanna go home'));
     assert.equal(dlRes.files?.length, 1);
     assert.equal(dlRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');
     assert.deepEqual(dlRes.files?.[0]?.data, fakeMp3);
+    const dlButtons = (dlRes.components?.[0] as { components?: Array<{ custom_id?: string; label?: string }> } | undefined)?.components ?? [];
+    assert.equal(dlButtons.length, 2);
+    assert.equal(dlButtons[1]?.custom_id, 'dl:l:homesick|wave to earth');
+    assert.ok(isDownloaderLyricsAction(dlButtons[1]?.custom_id ?? ''));
+    const lyricsModal = await buildDownloaderLyricsModal(dlButtons[1]!.custom_id!, stubFetch);
+    assert.equal(lyricsModal.toJSON().custom_id, 'dl:m:lyrics');
+
+    const notFoundQuery = {
+      ...wrongChannelDownload,
+      id: 'int-dl-notfound',
+      channel_id: cfg.spotifyChannelId,
+      data: {
+        id: 'cmd-play',
+        name: 'play',
+        type: 1,
+        options: [{ name: 'query', type: 3, value: 'nevoursness - joon' }],
+      },
+    } as unknown as APIInteraction;
+    const notFoundRes = await executeHttpInteraction(notFoundQuery, { rest, useCases });
+    assert.equal(notFoundRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
+    assert.ok(notFoundRes.embeds[0]?.description?.includes('tidak ditemukan'));
     assert.equal(apiRequests[0]?.apiKey, 'secret-key');
     assert.ok(apiRequests[0]?.url.includes('/api/play?q='));
     assert.equal(apiRequests[1]?.url, 'https://api-downloader.netlify.app/api/audio/stream?q=homesick%20wave%20to%20earth');
@@ -446,9 +483,8 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     assert.equal(resolveInitialHttpAck(pickTrackBtn).type, InteractionResponseType.DeferredMessageUpdate);
     const queryRes = await executeHttpInteraction(pickTrackBtn, { rest, useCases });
     assert.equal(queryRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
-    assert.equal(queryRes.files?.length, 2);
+    assert.equal(queryRes.files?.length, 1);
     assert.equal(queryRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');
-    assert.equal(queryRes.files?.[1]?.name, 'lyrics.txt');
 
     const tiktokDownload = {
       ...wrongChannelDownload,

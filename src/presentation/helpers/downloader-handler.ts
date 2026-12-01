@@ -33,6 +33,8 @@ const DOWNLOADER_SETUP_GO_PREFIX = 'dl:sg:';
 const DOWNLOADER_MODAL_TRIGGER = 'dl:open';
 const DOWNLOADER_MODAL_SUBMIT = 'dl:m:go';
 const DOWNLOADER_PICK_PREFIX = 'dl:p:';
+const DOWNLOADER_LYRICS_PREFIX = 'dl:l:';
+const DOWNLOADER_LYRICS_MODAL_SUBMIT = 'dl:m:lyrics';
 
 const MODAL_SCOPE_META: Record<
   DownloaderChannelScope,
@@ -77,6 +79,59 @@ export function isDownloaderModalTrigger(customId: string): boolean {
 
 export function isDownloaderPickAction(customId: string): boolean {
   return customId.startsWith(DOWNLOADER_PICK_PREFIX);
+}
+
+export function isDownloaderLyricsAction(customId: string): boolean {
+  return customId.startsWith(DOWNLOADER_LYRICS_PREFIX);
+}
+
+export function isDownloaderLyricsModalSubmit(customId: string): boolean {
+  return customId === DOWNLOADER_LYRICS_MODAL_SUBMIT;
+}
+
+export async function buildDownloaderLyricsModal(
+  customId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<ModalBuilder> {
+  const raw = customId.slice(DOWNLOADER_LYRICS_PREFIX.length).trim();
+  const [track = '', artist = ''] = raw.split('|');
+  let lyricsText = '';
+
+  if (track) {
+    const endpoint = new URL('https://lrclib.net/api/search');
+    endpoint.searchParams.set('track_name', track);
+    if (artist) endpoint.searchParams.set('artist_name', artist);
+    try {
+      const res = await fetchFn(endpoint.toString(), {
+        headers: { 'User-Agent': 'dcbot/1.0 (https://github.com/Justdhif/discord_bot)' },
+        signal: AbortSignal.timeout(1_900),
+      });
+      if (res.ok) {
+        const items = (await res.json()) as Array<{ plainLyrics?: string | null; syncedLyrics?: string | null }>;
+        const first = items.find((item) => item.plainLyrics?.trim() || item.syncedLyrics?.trim());
+        const rawLyrics = first?.plainLyrics?.trim() || first?.syncedLyrics?.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/g, '').trim() || '';
+        lyricsText = rawLyrics;
+      }
+    } catch {
+      lyricsText = '';
+    }
+  }
+
+  const labelTitle = artist ? `Lirik — ${artist}` : 'Lirik Lagu';
+  return new ModalBuilder()
+    .setCustomId(DOWNLOADER_LYRICS_MODAL_SUBMIT)
+    .setTitle((track || 'Lirik Lagu').slice(0, 45))
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel(labelTitle.slice(0, 45))
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('lyrics')
+            .setStyle(TextInputStyle.Paragraph)
+            .setValue((lyricsText || 'Lirik belum ditemukan untuk lagu ini.').slice(0, 4000))
+            .setRequired(false),
+        ),
+    );
 }
 
 export function parseDownloaderPickQuery(customId: string): string {

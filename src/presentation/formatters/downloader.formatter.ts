@@ -23,8 +23,6 @@ import {
   subtext,
 } from '../theme/bot-theme.js';
 
-const MAX_INLINE_LYRICS_CHARS = 2200;
-
 function formatCompactCount(value: number | undefined): string | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
@@ -203,6 +201,13 @@ export function formatDownloaderPanelMessage(
   };
 }
 
+function buildLyricsButtonCustomId(title: string, artist: string | null): string {
+  const cleanTitle = title.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleanArtist = (artist ?? '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+  const payload = cleanArtist ? `${cleanTitle}|${cleanArtist}` : cleanTitle;
+  return `dl:l:${payload}`.slice(0, 100);
+}
+
 export function formatDownloadedMediaMessage(
   result: DownloadedMediaResult,
   visuals?: PublicEmbedVisuals,
@@ -255,25 +260,6 @@ export function formatDownloadedMediaMessage(
     files.push(result.attachedFile);
   }
 
-  if (result.lyrics) {
-    lines.push('', GLYPHS.divider, sectionLabel('lirik'));
-    if (result.lyrics.length <= MAX_INLINE_LYRICS_CHARS) {
-      lines.push(result.lyrics);
-    } else {
-      const cut = result.lyrics.slice(0, MAX_INLINE_LYRICS_CHARS);
-      const lastBreak = cut.lastIndexOf('\n');
-      const preview = (lastBreak > 1200 ? cut.slice(0, lastBreak) : cut).trimEnd();
-      lines.push(`${preview}\n…`);
-      files.push({
-        name: 'lyrics.txt',
-        data: new TextEncoder().encode(
-          `${result.title}${result.artist ? ` — ${result.artist}` : ''}\n\n${result.lyrics}`,
-        ),
-        contentType: 'text/plain; charset=utf-8',
-      });
-    }
-  }
-
   if (!result.attachedFile) {
     lines.push('', subtext('File melebihi 9.5 MB atau host sumber memblokir fetch langsung — gunakan tombol unduh di bawah.'));
   }
@@ -286,16 +272,25 @@ export function formatDownloadedMediaMessage(
     embed.setThumbnail(result.thumbnail);
   }
 
-  const linkButtons = result.downloads.slice(0, 3).map((item, idx) =>
+  const actionButtons: ButtonBuilder[] = result.downloads.slice(0, 3).map((item, idx) =>
     new ButtonBuilder()
       .setStyle(ButtonStyle.Link)
       .setURL(item.url)
       .setLabel(`Download ${item.quality || item.type || `#${idx + 1}`}`.slice(0, 80)),
   );
+  if (result.lyrics || result.mediaKind === 'audio') {
+    actionButtons.push(
+      new ButtonBuilder()
+        .setCustomId(buildLyricsButtonCustomId(result.title, result.artist))
+        .setLabel('Lirik')
+        .setEmoji('📝')
+        .setStyle(ButtonStyle.Secondary),
+    );
+  }
 
   return {
     embeds: [embed],
-    components: linkButtons.length > 0 ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...linkButtons)] : [],
+    components: actionButtons.length > 0 ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...actionButtons)] : [],
     files,
   };
 }

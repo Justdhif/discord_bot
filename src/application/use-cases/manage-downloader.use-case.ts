@@ -199,9 +199,12 @@ export class ManageDownloaderUseCase {
     const validated = await this.validateInput(params);
     if (validated.platform === 'query') {
       const tracks = await this.client.searchTracks(validated.canonicalUrl, 5);
-      if (tracks.length > 0) {
-        return { kind: 'search', query: validated.canonicalUrl, tracks };
+      if (tracks.length === 0) {
+        throw new ValidationError(
+          `Lagu \`${validated.canonicalUrl}\` tidak ditemukan. Periksa ejaan judul/artis atau gunakan link Spotify Track langsung.`,
+        );
       }
+      return { kind: 'search', query: validated.canonicalUrl, tracks };
     }
 
     const media = await this.client.extractAndFetch(validated.platform, validated.canonicalUrl);

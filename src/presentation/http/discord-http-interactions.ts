@@ -87,6 +87,7 @@ import {
   buildDownloaderModal,
   DOWNLOADER_PREFIX,
   handleDownloaderModalSubmit,
+  isDownloaderLyricsModalSubmit,
   isDownloaderModalTrigger,
   isDownloaderPickAction,
   isDownloaderSetupApplyAction,
@@ -281,6 +282,13 @@ export function tryExecuteFastHttpInteraction(
           },
         };
       }
+    }
+
+    if (
+      interaction.type === InteractionType.ModalSubmit &&
+      isDownloaderLyricsModalSubmit(interaction.data?.custom_id ?? '')
+    ) {
+      return { type: InteractionResponseType.DeferredMessageUpdate, data: {} };
     }
 
     if (
