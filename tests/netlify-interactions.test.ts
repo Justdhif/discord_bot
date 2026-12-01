@@ -487,44 +487,44 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.deepEqual(recorded.deletedBulkInput?.channelIds, ['ch-98', 'ch-99']);
     assert.equal(deleteChannelModalSubmit.embeds[0]?.title, heading(GLYPHS.check, 'Channels Deleted'));
 
-    const deleteCatPanelRes = tryExecuteFastHttpInteraction(
+    const deleteCatModalRes = tryExecuteFastHttpInteraction(
       {
         ...clickCreateCat,
         data: { component_type: 2, custom_id: 'm:cat:go:d:u1' },
       } as unknown as APIInteraction,
       policy,
     );
-    assert.equal(deleteCatPanelRes?.type, InteractionResponseType.UpdateMessage);
+    assert.equal(deleteCatModalRes?.type, InteractionResponseType.Modal);
+    assert.equal(deleteCatModalRes?.data.custom_id, 'm:cat:m:d');
 
-    const pickCatInteraction = {
-      ...clickCreateCat,
-      data: { component_type: 8, custom_id: 'm:cat:st:d:u1', values: ['cat-1', 'cat-2'] },
-    } as unknown as APIInteraction;
-    assert.equal(resolveInitialHttpAck(pickCatInteraction).type, InteractionResponseType.DeferredMessageUpdate);
-    const catWithChildrenRes = await executeHttpInteraction(pickCatInteraction, { rest, useCases });
-    assert.equal(catWithChildrenRes.components?.length, 3);
-
-    const pickChildChannelsRes = await executeHttpInteraction(
+    const deleteCatModalSubmit = await executeHttpInteraction(
       {
         ...clickCreateCat,
-        message: { components: catWithChildrenRes.components },
-        data: { component_type: 3, custom_id: 'm:cat:sc:d:u1', values: ['ch-101', 'ch-102'] },
-      } as unknown as APIInteraction,
-      { rest, useCases },
-    );
-    assert.equal(pickChildChannelsRes.components?.length, 3);
-
-    const deleteCatExecRes = await executeHttpInteraction(
-      {
-        ...clickCreateCat,
-        message: { components: pickChildChannelsRes.components },
-        data: { component_type: 2, custom_id: 'm:cat:do:d:u1' },
+        type: InteractionType.ModalSubmit,
+        channel_id: 'ch1',
+        data: {
+          custom_id: 'm:cat:m:d',
+          components: [
+            {
+              type: ComponentType.Label,
+              component: { type: ComponentType.ChannelSelect, custom_id: 'categories', values: ['cat-1', 'cat-2'] },
+            },
+            {
+              type: ComponentType.Label,
+              component: { type: ComponentType.ChannelSelect, custom_id: 'channels', values: ['ch-extra'] },
+            },
+            {
+              type: ComponentType.Label,
+              component: { type: ComponentType.StringSelect, custom_id: 'delete_children', values: ['all'] },
+            },
+          ],
+        },
       } as unknown as APIInteraction,
       { rest, useCases },
     );
     assert.deepEqual(recorded.deletedBulkInput?.categoryIds, ['cat-1', 'cat-2']);
-    assert.deepEqual(recorded.deletedBulkInput?.channelIds, ['ch-101', 'ch-102']);
-    assert.equal(deleteCatExecRes.embeds[0]?.title, heading(GLYPHS.check, 'Categories Deleted'));
+    assert.deepEqual(recorded.deletedBulkInput?.channelIds, ['ch-extra', 'ch-101', 'ch-102']);
+    assert.equal(deleteCatModalSubmit.embeds[0]?.title, heading(GLYPHS.check, 'Categories Deleted'));
 
     const editChannelModalSubmit = {
       id: 'i-ch-edit-m',

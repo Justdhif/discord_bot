@@ -21,10 +21,8 @@ import {
 } from '../formatters/admin.formatter.js';
 import {
   extractModalData,
-  handleManageAsyncUpdateComponent,
   handleManageExecuteComponent,
   handleManageModalSubmit,
-  isManageAsyncUpdateComponent,
   isManageFastComponent,
   MGMT_PREFIX,
   tryHandleManageFastInteraction,
@@ -353,21 +351,6 @@ export function registerEvents(
           }
         }
 
-        if (isManageAsyncUpdateComponent(interaction.customId)) {
-          await interaction.deferUpdate();
-          const updated = await handleManageAsyncUpdateComponent({
-            guildId: interaction.guildId,
-            actorId: interaction.user.id,
-            memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
-            customId: interaction.customId,
-            values,
-            messageComponents: interaction.message.components.map((c) => c.toJSON()),
-            useCases,
-          });
-          await interaction.editReply({ embeds: updated.embeds, components: updated.components });
-          return;
-        }
-
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const result = await handleManageExecuteComponent({
           guildId: interaction.guildId,
@@ -375,7 +358,6 @@ export function registerEvents(
           actorId: interaction.user.id,
           memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
           customId: interaction.customId,
-          messageComponents: interaction.message.components.map((c) => c.toJSON()),
           useCases,
         });
         await interaction.editReply({ embeds: result.embeds });
