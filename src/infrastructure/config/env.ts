@@ -46,6 +46,7 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
   const geminiModel = env.GEMINI_MODEL?.trim() || 'gemini-flash-lite-latest';
   const downloaderApiUrl =
     validateOptionalBannerUrl(env.DOWNLOADER_API_URL, 'Downloader API') ??
+    validateOptionalBannerUrl(env.URL, 'Site URL') ??
     'https://api-downloader.netlify.app';
   const downloaderApiKey = env.DOWNLOADER_API_KEY?.trim() || null;
 
