@@ -68,8 +68,10 @@ import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.
 import {
   buildManageHubPanel,
   extractModalData,
+  handleManageAsyncUpdateComponent,
   handleManageExecuteComponent,
   handleManageModalSubmit,
+  isManageAsyncUpdateComponent,
   isManageFastComponent,
   MGMT_PREFIX,
   type MgmtEntity,
@@ -433,7 +435,8 @@ export function resolveInitialHttpAck(interaction: APIInteraction): {
     (isStatsUpdateAction(interaction.data?.custom_id ?? '') ||
       isTempVoiceSetupUpdateAction(interaction.data?.custom_id ?? '') ||
       isDownloaderSetupUpdateAction(interaction.data?.custom_id ?? '') ||
-      isDownloaderPickAction(interaction.data?.custom_id ?? ''))
+      isDownloaderPickAction(interaction.data?.custom_id ?? '') ||
+      isManageAsyncUpdateComponent(interaction.data?.custom_id ?? ''))
   ) {
     return { type: InteractionResponseType.DeferredMessageUpdate };
   }
@@ -1036,12 +1039,30 @@ async function handleComponentInteraction(
       }
     }
 
+    if (isManageAsyncUpdateComponent(customId)) {
+      const values = 'values' in interaction.data ? interaction.data.values : [];
+      const updated = await handleManageAsyncUpdateComponent({
+        guildId,
+        actorId: userId,
+        memberPermissionBits: memberPerms,
+        customId,
+        values,
+        messageComponents: interaction.message?.components,
+        useCases: runtime.useCases,
+      });
+      return {
+        embeds: updated.embeds.map((e) => e.toJSON()),
+        components: updated.components.map((c) => c.toJSON()),
+      };
+    }
+
     const result = await handleManageExecuteComponent({
       guildId,
       channelId: interaction.channel_id ?? null,
       actorId: userId,
       memberPermissionBits: memberPerms,
       customId,
+      messageComponents: interaction.message?.components,
       useCases: runtime.useCases,
     });
     return { embeds: result.embeds.map((e) => e.toJSON()) };
@@ -1331,6 +1352,7 @@ export async function executeHttpInteraction(
       const memberPerms = modal.member?.permissions ? BigInt(modal.member.permissions) : null;
       const result = await handleManageModalSubmit({
         guildId,
+        channelId: modal.channel_id ?? null,
         everyoneRoleId: guildId,
         actorId: userId,
         memberPermissionBits: memberPerms,

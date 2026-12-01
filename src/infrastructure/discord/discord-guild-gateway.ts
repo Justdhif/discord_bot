@@ -762,11 +762,20 @@ export class DiscordGuildGateway implements DiscordGateway {
         };
       });
 
+    const channels = guild.channels.cache
+      .filter((c) => c.type !== ChannelType.GuildCategory && !c.isThread())
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        parentId: c.parentId ?? null,
+      }));
+
     return {
       guildName: guild.name,
       everyoneRoleId: guild.roles.everyone.id,
       roles,
       categories,
+      channels,
     };
   }
 

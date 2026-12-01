@@ -237,6 +237,59 @@ export class ManageChannelsUseCase {
     });
   }
 
+  async listCategoryChildren(
+    guildId: string,
+    categoryIds: string[],
+  ): Promise<Array<{ id: string; name: string; parentId: string | null }>> {
+    if (categoryIds.length === 0) return [];
+    const wanted = new Set(categoryIds);
+    const context = await this.gateway.getGuildStructureContext(guildId);
+    return (context.channels ?? []).filter((ch) => ch.parentId !== null && wanted.has(ch.parentId));
+  }
+
+  async deleteChannelsBulk(input: {
+    guildId: string;
+    categoryIds: string[];
+    channelIds: string[];
+    currentChannelId?: string | null;
+  }): Promise<{ deletedCategories: CreatedChannelResult[]; deletedChannels: CreatedChannelResult[] }> {
+    const uniqueChannels = [...new Set(input.channelIds)];
+    const uniqueCategories = [...new Set(input.categoryIds)];
+    if (uniqueChannels.length === 0 && uniqueCategories.length === 0) {
+      throw new ValidationError('Pilih minimal satu category atau channel untuk dihapus.');
+    }
+    if (input.currentChannelId && uniqueChannels.includes(input.currentChannelId)) {
+      throw new ValidationError(
+        'Jalankan penghapusan dari channel lain agar balasan konfirmasi bot tetap terkirim.',
+      );
+    }
+
+    const deletedChannels: CreatedChannelResult[] = [];
+    for (const channelId of uniqueChannels) {
+      deletedChannels.push(
+        await this.deleteChannel({
+          guildId: input.guildId,
+          channelId,
+          isCategory: false,
+          currentChannelId: input.currentChannelId,
+        }),
+      );
+    }
+
+    const deletedCategories: CreatedChannelResult[] = [];
+    for (const categoryId of uniqueCategories) {
+      deletedCategories.push(
+        await this.deleteChannel({
+          guildId: input.guildId,
+          channelId: categoryId,
+          isCategory: true,
+        }),
+      );
+    }
+
+    return { deletedCategories, deletedChannels };
+  }
+
   async deleteChannel(input: DeleteChannelCommandInput): Promise<CreatedChannelResult> {
     const existing = await this.gateway.getChannelSummary(input.guildId, input.channelId);
 

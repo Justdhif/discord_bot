@@ -601,6 +601,32 @@ export function formatDeletedTargetEmbed(params: {
   );
 }
 
+export function formatBulkDeletedTargetsEmbed(params: {
+  title: string;
+  badgeLabel: string;
+  deletedCategories: Array<{ channelId: string; name: string }>;
+  deletedChannels: Array<{ channelId: string; name: string }>;
+  note: string;
+}): EmbedBuilder {
+  const lines = [badge(params.badgeLabel), ''];
+  if (params.deletedCategories.length > 0) {
+    lines.push(
+      `${GLYPHS.pointer} **Category (${params.deletedCategories.length}):** ${params.deletedCategories
+        .map((c) => `\`${c.name}\``)
+        .join(', ')}`,
+    );
+  }
+  if (params.deletedChannels.length > 0) {
+    lines.push(
+      `${GLYPHS.branch} **Channel (${params.deletedChannels.length}):** ${params.deletedChannels
+        .map((c) => `\`${c.name}\``)
+        .join(', ')}`,
+    );
+  }
+  lines.push('', subtext(params.note));
+  return createThemeEmbed('success', params.title, GLYPHS.check).setDescription(lines.join('\n'));
+}
+
 const TEMP_VOICE_CONTROL_ROWS: ReadonlyArray<ReadonlyArray<{ id: string; emoji: string; label: string }>> = [
   [
     { id: 'tv:rename', emoji: '✏️', label: 'Rename' },

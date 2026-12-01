@@ -7,11 +7,16 @@ export interface GuildCategoryContextItem extends GuildContextItem {
   overwrites?: PlannedPermissionOverwrite[];
 }
 
+export interface GuildChannelContextItem extends GuildContextItem {
+  parentId: string | null;
+}
+
 export interface GuildStructureContext {
   guildName: string;
   everyoneRoleId: string;
   roles: GuildContextItem[];
   categories: GuildCategoryContextItem[];
+  channels?: GuildChannelContextItem[];
 }
 
 export interface PlannedPermissionOverwrite {
