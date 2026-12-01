@@ -148,88 +148,138 @@ export function buildManageHubPanel(entity: MgmtEntity, actorId: string): MgmtPa
   return { embeds: [embed], components: [row] };
 }
 
-function buildCategoryDeleteModal(): ModalBuilder {
-  return new ModalBuilder()
-    .setCustomId(`${MGMT_PREFIX}cat:m:d`)
-    .setTitle('Delete Categories')
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel('Pilih Category untuk Dihapus')
-        .setChannelSelectMenuComponent(
-          new ChannelSelectMenuBuilder()
-            .setCustomId('categories')
-            .setPlaceholder('Centang 1 atau lebih category...')
-            .addChannelTypes(ChannelType.GuildCategory)
-            .setMinValues(1)
-            .setMaxValues(10)
-            .setRequired(true),
-        ),
-      new LabelBuilder()
-        .setLabel('Pilih Channel Ikut Dihapus (Opsional)')
-        .setChannelSelectMenuComponent(
-          new ChannelSelectMenuBuilder()
-            .setCustomId('channels')
-            .setPlaceholder('Centang 1 atau lebih channel (opsional)...')
-            .addChannelTypes(
-              ChannelType.GuildText,
-              ChannelType.GuildVoice,
-              ChannelType.GuildAnnouncement,
-              ChannelType.GuildForum,
-            )
-            .setMinValues(0)
-            .setMaxValues(25)
-            .setRequired(false),
-        ),
-      new LabelBuilder()
-        .setLabel('Hapus Semua Channel di Dalam Category?')
-        .setStringSelectMenuComponent(
-          new StringSelectMenuBuilder()
-            .setCustomId('delete_children')
-            .setPlaceholder('Opsional: hapus otomatis semua isi category...')
-            .setMinValues(0)
-            .setMaxValues(1)
-            .setRequired(false)
-            .addOptions(
-              { label: 'Hanya channel yang dicentang di atas', value: 'selected_only' },
-              { label: 'Ya, hapus semua channel di dalam category terpilih', value: 'all' },
-            ),
-        ),
-    );
+interface CategoryChildOption {
+  id: string;
+  name: string;
+  parentId: string | null;
 }
 
-function buildChannelDeleteModal(): ModalBuilder {
-  return new ModalBuilder()
-    .setCustomId(`${MGMT_PREFIX}ch:m:d`)
-    .setTitle('Delete Channels')
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel('Pilih Channel untuk Dihapus')
-        .setChannelSelectMenuComponent(
-          new ChannelSelectMenuBuilder()
-            .setCustomId('targets')
-            .setPlaceholder('Centang 1 atau lebih channel...')
-            .addChannelTypes(
-              ChannelType.GuildText,
-              ChannelType.GuildVoice,
-              ChannelType.GuildAnnouncement,
-              ChannelType.GuildForum,
-            )
-            .setMinValues(1)
-            .setMaxValues(25)
-            .setRequired(true),
-        ),
-    );
+function buildDeleteCategoryPanel(params: {
+  actorId: string;
+  selectedCategoryIds: string[];
+  childChannels: CategoryChildOption[];
+  selectedChannelIds: string[];
+}): MgmtPanelPayload {
+  const catLabel =
+    params.selectedCategoryIds.length > 0
+      ? params.selectedCategoryIds.map((id) => `<#${id}>`).join(', ')
+      : '`Belum dipilih`';
+  const chLabel =
+    params.selectedChannelIds.length > 0
+      ? params.selectedChannelIds.map((id) => `<#${id}>`).join(', ')
+      : params.childChannels.length > 0
+        ? '`Opsional: centang channel di bawah jika ingin ikut dihapus`'
+        : '`Tidak ada channel di category terpilih`';
+
+  const embed = createThemeEmbed('warning', 'Delete Category', GLYPHS.anchor).setDescription(
+    [
+      `${badge('category')} ${badge('multi-delete')}`,
+      '',
+      `${GLYPHS.pointer} **Category (${params.selectedCategoryIds.length}):** ${catLabel}`,
+      `${GLYPHS.branch} **Channel (${params.selectedChannelIds.length}):** ${chLabel}`,
+      '',
+      subtext('Pilih 1 atau lebih category, lalu centang channel di dalamnya bila ingin ikut dihapus.'),
+    ].join('\n'),
+  );
+
+  const categoryMenu = new ChannelSelectMenuBuilder()
+    .setCustomId(`${MGMT_PREFIX}cat:st:d:${params.actorId}`)
+    .setPlaceholder('Pilih 1 atau lebih category...')
+    .addChannelTypes(ChannelType.GuildCategory)
+    .setMinValues(1)
+    .setMaxValues(10);
+  if (params.selectedCategoryIds.length > 0) {
+    categoryMenu.setDefaultChannels(...params.selectedCategoryIds.slice(0, 10));
+  }
+
+  const rows: MgmtPanelPayload['components'] = [
+    new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(categoryMenu),
+  ];
+
+  if (params.childChannels.length > 0) {
+    const visibleChildren = params.childChannels.slice(0, 25);
+    const selectedSet = new Set(params.selectedChannelIds);
+    const childMenu = new StringSelectMenuBuilder()
+      .setCustomId(`${MGMT_PREFIX}cat:sc:d:${params.actorId}`)
+      .setPlaceholder('Pilih channel yang ikut dihapus (bisa >1)...')
+      .setMinValues(0)
+      .setMaxValues(visibleChildren.length)
+      .addOptions(
+        visibleChildren.map((ch) => ({
+          label: ch.name.slice(0, 100),
+          value: ch.id,
+          default: selectedSet.has(ch.id),
+        })),
+      );
+    rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(childMenu));
+  }
+
+  rows.push(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`${MGMT_PREFIX}cat:do:d:${params.actorId}`)
+        .setLabel('Hapus Terpilih')
+        .setStyle(ButtonStyle.Danger)
+        .setDisabled(params.selectedCategoryIds.length === 0 && params.selectedChannelIds.length === 0),
+      new ButtonBuilder()
+        .setCustomId(`${MGMT_PREFIX}cat:go:b:${params.actorId}`)
+        .setLabel('Kembali')
+        .setStyle(ButtonStyle.Secondary),
+    ),
+  );
+
+  return { embeds: [embed], components: rows };
+}
+
+export function extractDeleteSelections(messageComponents: unknown): {
+  categoryIds: string[];
+  channelIds: string[];
+  targetChannelIds: string[];
+} {
+  if (!Array.isArray(messageComponents)) {
+    return { categoryIds: [], channelIds: [], targetChannelIds: [] };
+  }
+  const categoryIds: string[] = [];
+  const channelIds: string[] = [];
+  const targetChannelIds: string[] = [];
+
+  for (const row of messageComponents) {
+    const rawRow = row as { components?: Array<Record<string, unknown>> };
+    for (const comp of rawRow.components ?? []) {
+      const customId = String(comp.custom_id ?? comp.customId ?? '');
+      const defaults = (comp.default_values ?? comp.defaultValues) as Array<{ id?: string }> | undefined;
+      if (customId.startsWith(`${MGMT_PREFIX}cat:st:d:`)) {
+        for (const item of defaults ?? []) {
+          if (item.id) categoryIds.push(item.id);
+        }
+      } else if (customId.startsWith(`${MGMT_PREFIX}ch:st:d:`)) {
+        for (const item of defaults ?? []) {
+          if (item.id) targetChannelIds.push(item.id);
+        }
+      } else if (customId.startsWith(`${MGMT_PREFIX}cat:sc:d:`)) {
+        const options = comp.options as Array<{ value?: string; default?: boolean }> | undefined;
+        for (const opt of options ?? []) {
+          if (opt.default && opt.value) channelIds.push(opt.value);
+        }
+      }
+    }
+  }
+
+  return { categoryIds, channelIds, targetChannelIds };
 }
 
 function buildDeletePickerPanel(
   entity: MgmtEntity,
   actorId: string,
-  targetId: string,
+  targetIds: string[],
 ): MgmtPanelPayload {
   const isRole = entity === 'rl';
   const isCategory = entity === 'cat';
+  const cleanIds = targetIds.filter((id) => id && id !== '0');
   const targetMention =
-    targetId === '0' ? '`Belum dipilih`' : isRole ? `<@&${targetId}>` : `<#${targetId}>`;
+    cleanIds.length === 0
+      ? '`Belum dipilih`'
+      : cleanIds.map((id) => (isRole ? `<@&${id}>` : `<#${id}>`)).join(', ');
   const title = isCategory ? 'Delete Category' : isRole ? 'Delete Role' : 'Delete Channel';
   const label = ENTITY_CONFIG[entity].label;
 
@@ -237,7 +287,7 @@ function buildDeletePickerPanel(
     [
       `${badge(label)} ${badge('delete')}`,
       '',
-      `${GLYPHS.pointer} **Target:** ${targetMention}`,
+      `${GLYPHS.pointer} **Target (${cleanIds.length}):** ${targetMention}`,
       '',
       subtext(`Pilih ${label} di bawah lalu klik Hapus ${label} untuk konfirmasi.`),
     ].join('\n'),
@@ -252,7 +302,7 @@ function buildDeletePickerPanel(
     : new ChannelSelectMenuBuilder()
         .setCustomId(`${MGMT_PREFIX}${entity}:st:d:${actorId}`)
         .setPlaceholder(
-          isCategory ? 'Pilih category yang ingin dihapus...' : 'Pilih channel yang ingin dihapus...',
+          isCategory ? 'Pilih category yang ingin dihapus...' : 'Pilih 1 atau lebih channel yang ingin dihapus...',
         )
         .addChannelTypes(
           ...(isCategory
@@ -265,25 +315,26 @@ function buildDeletePickerPanel(
               ]),
         )
         .setMinValues(1)
-        .setMaxValues(1);
+        .setMaxValues(25);
 
-  if (targetId !== '0') {
+  if (cleanIds.length > 0) {
     if (selectMenu instanceof RoleSelectMenuBuilder) {
-      selectMenu.setDefaultRoles(targetId);
+      selectMenu.setDefaultRoles(cleanIds[0]!);
     } else {
-      selectMenu.setDefaultChannels(targetId);
+      selectMenu.setDefaultChannels(...cleanIds.slice(0, 25));
     }
   }
 
   const selectRow = new ActionRowBuilder<ChannelSelectMenuBuilder | RoleSelectMenuBuilder>().addComponents(
     selectMenu,
   );
+  const doTarget = isRole ? (cleanIds[0] ?? '0') : 'bulk';
   const buttonRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
-      .setCustomId(`${MGMT_PREFIX}${entity}:do:d:${actorId}:${targetId}`)
+      .setCustomId(`${MGMT_PREFIX}${entity}:do:d:${actorId}:${doTarget}`)
       .setLabel(`Hapus ${isCategory ? 'Category' : isRole ? 'Role' : 'Channel'}`)
       .setStyle(ButtonStyle.Danger)
-      .setDisabled(targetId === '0'),
+      .setDisabled(cleanIds.length === 0),
     new ButtonBuilder()
       .setCustomId(`${MGMT_PREFIX}${entity}:go:b:${actorId}`)
       .setLabel('Kembali')
@@ -552,8 +603,15 @@ function buildRoleModal(mode: 'c' | 'e'): ModalBuilder {
 
 export function isManageFastComponent(customId: string): boolean {
   if (!customId.startsWith(MGMT_PREFIX)) return false;
-  const action = customId.split(':')[2];
+  const [, entity, action] = customId.split(':');
+  if (entity === 'cat' && (action === 'st' || action === 'sc')) return false;
   return action === 'go' || action === 'st';
+}
+
+export function isManageAsyncUpdateComponent(customId: string): boolean {
+  if (!customId.startsWith(MGMT_PREFIX)) return false;
+  const [, entity, action] = customId.split(':');
+  return entity === 'cat' && (action === 'st' || action === 'sc');
 }
 
 export function tryHandleManageFastInteraction(params: {
@@ -579,18 +637,64 @@ export function tryHandleManageFastInteraction(params: {
       return { kind: 'modal', modal: buildRoleModal(mode) };
     }
     if (mode === 'd') {
-      if (entity === 'cat') return { kind: 'modal', modal: buildCategoryDeleteModal() };
-      if (entity === 'ch') return { kind: 'modal', modal: buildChannelDeleteModal() };
-      return { kind: 'update', ...buildDeletePickerPanel(entity, params.actorId, '0') };
+      if (entity === 'cat') {
+        return {
+          kind: 'update',
+          ...buildDeleteCategoryPanel({
+            actorId: params.actorId,
+            selectedCategoryIds: [],
+            childChannels: [],
+            selectedChannelIds: [],
+          }),
+        };
+      }
+      return { kind: 'update', ...buildDeletePickerPanel(entity, params.actorId, []) };
     }
   }
 
   if (action === 'st') {
-    const targetId = params.values[0] ?? '0';
-    return { kind: 'update', ...buildDeletePickerPanel(entity, params.actorId, targetId) };
+    return { kind: 'update', ...buildDeletePickerPanel(entity, params.actorId, params.values) };
   }
 
   throw new ValidationError('Komponen manajemen tidak dikenali.');
+}
+
+export async function handleManageAsyncUpdateComponent(params: {
+  guildId: string;
+  actorId: string;
+  memberPermissionBits: bigint | null;
+  customId: string;
+  values: string[];
+  messageComponents: unknown;
+  useCases: AppUseCases;
+}): Promise<MgmtPanelPayload> {
+  const [, rawEntity, action, , ownerId] = params.customId.split(':');
+  const entity = rawEntity as MgmtEntity;
+  assertMgmtAccess(
+    entity,
+    params.actorId,
+    ownerId,
+    params.memberPermissionBits,
+    params.useCases.accessPolicy,
+  );
+
+  const previous = extractDeleteSelections(params.messageComponents);
+  const selectedCategoryIds = action === 'st' ? params.values : previous.categoryIds;
+  const childChannels = await params.useCases.manageChannels.listCategoryChildren(
+    params.guildId,
+    selectedCategoryIds,
+  );
+  const validChildIds = new Set(childChannels.map((c) => c.id));
+  const selectedChannelIds = (action === 'sc' ? params.values : previous.channelIds).filter((id) =>
+    validChildIds.has(id),
+  );
+
+  return buildDeleteCategoryPanel({
+    actorId: params.actorId,
+    selectedCategoryIds,
+    childChannels,
+    selectedChannelIds,
+  });
 }
 
 export async function handleManageExecuteComponent(params: {
@@ -599,6 +703,7 @@ export async function handleManageExecuteComponent(params: {
   actorId: string;
   memberPermissionBits: bigint | null;
   customId: string;
+  messageComponents?: unknown;
   useCases: AppUseCases;
 }): Promise<{ embeds: EmbedBuilder[] }> {
   const [, rawEntity, action, mode, ownerId, targetId = '0'] = params.customId.split(':');
@@ -611,31 +716,68 @@ export async function handleManageExecuteComponent(params: {
     params.useCases.accessPolicy,
   );
 
-  if (action !== 'do' || mode !== 'd' || targetId === '0') {
+  if (action !== 'do' || mode !== 'd') {
     throw new ValidationError('Target penghapusan tidak valid.');
   }
 
-  if (entity === 'cat' || entity === 'ch') {
-    const isCategory = entity === 'cat';
-    const deleted = await params.useCases.manageChannels.deleteChannel({
-      guildId: params.guildId,
-      channelId: targetId,
-      isCategory,
-      currentChannelId: isCategory ? undefined : params.channelId,
-    });
+  if (entity === 'cat') {
+    const fromMessage = extractDeleteSelections(params.messageComponents);
+    const categoryIds =
+      fromMessage.categoryIds.length > 0
+        ? fromMessage.categoryIds
+        : targetId !== '0' && targetId !== 'bulk'
+          ? [targetId]
+          : [];
+    const { deletedCategories, deletedChannels } =
+      await params.useCases.manageChannels.deleteChannelsBulk({
+        guildId: params.guildId,
+        categoryIds,
+        channelIds: fromMessage.channelIds,
+        currentChannelId: params.channelId,
+      });
     return {
       embeds: [
-        formatDeletedTargetEmbed({
-          title: isCategory ? 'Category Deleted' : 'Channel Deleted',
-          badgeLabel: isCategory ? 'category' : deleted.kind,
-          name: deleted.name,
-          targetId: deleted.channelId,
-          note: isCategory
-            ? 'Category berhasil dihapus permanen.'
-            : 'Channel berhasil dihapus permanen.',
+        formatBulkDeletedTargetsEmbed({
+          title: deletedCategories.length > 1 ? 'Categories Deleted' : 'Category Deleted',
+          badgeLabel: 'category',
+          deletedCategories,
+          deletedChannels,
+          note: 'Category dan channel terpilih berhasil dihapus permanen.',
         }),
       ],
     };
+  }
+
+  if (entity === 'ch') {
+    const fromMessage = extractDeleteSelections(params.messageComponents);
+    const channelIds =
+      fromMessage.targetChannelIds.length > 0
+        ? fromMessage.targetChannelIds
+        : targetId !== '0' && targetId !== 'bulk'
+          ? [targetId]
+          : [];
+    const { deletedCategories, deletedChannels } =
+      await params.useCases.manageChannels.deleteChannelsBulk({
+        guildId: params.guildId,
+        categoryIds: [],
+        channelIds,
+        currentChannelId: params.channelId,
+      });
+    return {
+      embeds: [
+        formatBulkDeletedTargetsEmbed({
+          title: deletedChannels.length === 1 ? 'Channel Deleted' : 'Channels Deleted',
+          badgeLabel: deletedChannels.length === 1 ? (deletedChannels[0]?.kind ?? 'channel') : 'channel',
+          deletedCategories,
+          deletedChannels,
+          note: 'Channel terpilih berhasil dihapus permanen.',
+        }),
+      ],
+    };
+  }
+
+  if (targetId === '0') {
+    throw new ValidationError('Target penghapusan tidak valid.');
   }
 
   const deleted = await params.useCases.manageRoles.deleteRole(params.guildId, targetId);
@@ -823,34 +965,6 @@ export async function handleManageModalSubmit(params: {
   const { text, selects } = params.data;
 
   if (entity === 'cat') {
-    if (mode === 'd') {
-      const categoryIds = selects.categories ?? [];
-      const explicitChannels = selects.channels ?? [];
-      const deleteAllChildren = selects.delete_children?.[0] === 'all';
-      const autoChildren = deleteAllChildren
-        ? await params.useCases.manageChannels.listCategoryChildren(params.guildId, categoryIds)
-        : [];
-      const channelIds = [...new Set([...explicitChannels, ...autoChildren.map((c) => c.id)])];
-      const { deletedCategories, deletedChannels } =
-        await params.useCases.manageChannels.deleteChannelsBulk({
-          guildId: params.guildId,
-          categoryIds,
-          channelIds,
-          currentChannelId: params.channelId,
-        });
-      return {
-        embeds: [
-          formatBulkDeletedTargetsEmbed({
-            title: deletedCategories.length > 1 ? 'Categories Deleted' : 'Category Deleted',
-            badgeLabel: 'category',
-            deletedCategories,
-            deletedChannels,
-            note: 'Category dan channel terpilih berhasil dihapus permanen.',
-          }),
-        ],
-      };
-    }
-
     const preset = parsePresetOrNull(selects.preset?.[0] ?? null);
     const targetRoleId = selects.target_role?.[0] ?? null;
 
@@ -897,28 +1011,6 @@ export async function handleManageModalSubmit(params: {
   }
 
   if (entity === 'ch') {
-    if (mode === 'd') {
-      const channelIds = selects.targets ?? [];
-      const { deletedCategories, deletedChannels } =
-        await params.useCases.manageChannels.deleteChannelsBulk({
-          guildId: params.guildId,
-          categoryIds: [],
-          channelIds,
-          currentChannelId: params.channelId,
-        });
-      return {
-        embeds: [
-          formatBulkDeletedTargetsEmbed({
-            title: deletedChannels.length === 1 ? 'Channel Deleted' : 'Channels Deleted',
-            badgeLabel: deletedChannels.length === 1 ? (deletedChannels[0]?.kind ?? 'channel') : 'channel',
-            deletedCategories,
-            deletedChannels,
-            note: 'Channel terpilih berhasil dihapus permanen.',
-          }),
-        ],
-      };
-    }
-
     if (mode === 'c') {
       const { preset, allowRaw, denyRaw, topic } = parseChannelExtras(text.akses ?? null);
       const { channels, reasonings, tempVoiceSetup } = await params.useCases.manageChannels.create({
