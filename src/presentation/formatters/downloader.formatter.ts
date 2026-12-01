@@ -107,7 +107,6 @@ const PANEL_SCOPE_META: Record<
     title: string;
     badges: string[];
     commandHint: string;
-    featureLine: string;
     buttonLabel: string;
     buttonEmoji: string;
     customId: string;
@@ -117,7 +116,6 @@ const PANEL_SCOPE_META: Record<
     title: 'Spotify Music Downloader',
     badges: ['spotify', 'lyrics'],
     commandHint: '`/play query:<link lagu spotify>`',
-    featureLine: `${GLYPHS.branch} **Audio + Lirik** ${GLYPHS.dot} Hanya link lagu Spotify (\`open.spotify.com/track/...\`)`,
     buttonLabel: 'Play / Download Musik',
     buttonEmoji: '🎵',
     customId: 'dl:open:spotify',
@@ -126,7 +124,6 @@ const PANEL_SCOPE_META: Record<
     title: 'TikTok Downloader',
     badges: ['tiktok', 'video'],
     commandHint: '`/tiktok url:<link tiktok>`',
-    featureLine: `${GLYPHS.branch} **Video & Foto** ${GLYPHS.dot} Video tanpa watermark, foto & statistik kreator`,
     buttonLabel: 'Download TikTok',
     buttonEmoji: '🎬',
     customId: 'dl:open:tiktok',
@@ -135,7 +132,6 @@ const PANEL_SCOPE_META: Record<
     title: 'Instagram Downloader',
     badges: ['instagram', 'reels'],
     commandHint: '`/instagram url:<link post/reel/tv>`',
-    featureLine: `${GLYPHS.branch} **Post / Reel / TV** ${GLYPHS.dot} Unduh media Instagram beserta caption & stats`,
     buttonLabel: 'Download Instagram',
     buttonEmoji: '📸',
     customId: 'dl:open:instagram',
@@ -154,17 +150,11 @@ export function formatDownloaderPanelMessage(
   const meta = scope ? PANEL_SCOPE_META[scope] : null;
   const badgeRow = [
     badge(guildName),
-    ...(meta ? meta.badges : ['spotify', 'youtube', 'tiktok', 'instagram']).map((item) => badge(item)),
+    ...(meta ? meta.badges : ['spotify', 'tiktok', 'instagram']).map((item) => badge(item)),
   ].join(' ');
   const commandHint = meta
     ? meta.commandHint
-    : '`/download query:<link atau judul lagu>`';
-  const supportedLines = meta
-    ? [meta.featureLine]
-    : [
-        `${GLYPHS.branch} **Audio + Lirik** ${GLYPHS.dot} Link Spotify Track, YouTube, atau \`Judul - Artis\``,
-        `${GLYPHS.branch} **Social Media** ${GLYPHS.dot} Video, Foto & Stats TikTok / Instagram`,
-      ];
+    : '`/download query:<link media>`';
 
   const embed = applyPublicEmbedVisuals(
     createThemeEmbed('info', meta?.title ?? 'Media Downloader', GLYPHS.anchor).setDescription(
@@ -172,14 +162,8 @@ export function formatDownloaderPanelMessage(
         badgeRow,
         '',
         sectionLabel('cara pakai'),
-        `${GLYPHS.pointer} Klik tombol di bawah lalu tempel ${scope ? 'link/judul sesuai channel ini' : 'link atau ketik judul lagu'}.`,
+        `${GLYPHS.pointer} Klik tombol di bawah lalu tempel link sesuai channel ini.`,
         `${GLYPHS.branch} Atau jalankan ${commandHint} langsung di <#${channelId}>.`,
-        '',
-        GLYPHS.divider,
-        sectionLabel('didukung'),
-        ...supportedLines,
-        '',
-        subtext('File <= 9.5 MB otomatis dilampirkan; file lebih besar dikirim via tombol tautan.'),
       ].join('\n'),
     ),
     visuals,
