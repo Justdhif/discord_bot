@@ -271,9 +271,16 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
 
     const cfg = configs.get('g1')!;
     assert.ok(cfg.categoryId);
+    assert.ok(cfg.spotifyChannelId);
+    assert.ok(cfg.tiktokChannelId);
+    assert.ok(cfg.instagramChannelId);
     assert.equal(channels.get(cfg.categoryId)?.name, '➜ │ ↳゛ 𝗠𝗘𝗗𝗜𝗔 𝗗𝗢𝗪𝗡𝗟𝗢𝗔𝗗𝗘𝗥 ˎˊ-');
-    assert.equal(channels.get(cfg.channelId)?.name, '「📥」│media・downloader');
-    assert.equal(channels.get(cfg.channelId)?.parentId, cfg.categoryId);
+    assert.equal(channels.get(cfg.spotifyChannelId)?.name, '「🎵」│spotify');
+    assert.equal(channels.get(cfg.tiktokChannelId)?.name, '「🎬」│tiktok');
+    assert.equal(channels.get(cfg.instagramChannelId)?.name, '「📸」│instagram');
+    assert.equal(channels.get(cfg.spotifyChannelId)?.parentId, cfg.categoryId);
+    assert.equal(channels.get(cfg.tiktokChannelId)?.parentId, cfg.categoryId);
+    assert.equal(channels.get(cfg.instagramChannelId)?.parentId, cfg.categoryId);
 
     const openBtn = {
       id: 'int-dl-open',
@@ -285,11 +292,11 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
         permissions: '0',
         user: { id: '100000000000000002', username: 'member', discriminator: '0', avatar: null },
       },
-      data: { component_type: ComponentType.Button, custom_id: 'dl:open' },
+      data: { component_type: ComponentType.Button, custom_id: 'dl:open:spotify' },
     } as unknown as APIInteraction;
     const fastModal = tryExecuteFastHttpInteraction(openBtn, { allowedUserIds: new Set() });
     assert.equal(fastModal?.type, InteractionResponseType.Modal);
-    assert.equal(fastModal?.data.custom_id, 'dl:m:go');
+    assert.equal(fastModal?.data.custom_id, 'dl:m:spotify');
 
     const wrongChannelDownload = {
       id: 'int-dl-wrong',
@@ -304,15 +311,37 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
         user: { id: '100000000000000002', username: 'member', discriminator: '0', avatar: null },
       },
       data: {
-        id: 'cmd-dl',
-        name: 'download',
+        id: 'cmd-play',
+        name: 'play',
         type: 1,
-        options: [{ name: 'url', type: 3, value: 'https://open.spotify.com/track/2FZIabCRMEWAYfN69Ijn1U' }],
+        options: [{ name: 'query', type: 3, value: 'https://open.spotify.com/track/2FZIabCRMEWAYfN69Ijn1U' }],
       },
     } as unknown as APIInteraction;
     assert.equal(isEphemeralHttpInteraction(wrongChannelDownload), false);
     const blockedRes = await executeHttpInteraction(wrongChannelDownload, { rest, useCases });
     assert.equal(blockedRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
+
+    const crossChannelPlay = {
+      ...wrongChannelDownload,
+      id: 'int-play-in-tiktok',
+      channel_id: cfg.tiktokChannelId,
+    } as unknown as APIInteraction;
+    const crossChannelRes = await executeHttpInteraction(crossChannelPlay, { rest, useCases });
+    assert.equal(crossChannelRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
+
+    const crossPlatformInSpotify = {
+      ...wrongChannelDownload,
+      id: 'int-tiktok-in-spotify',
+      channel_id: cfg.spotifyChannelId,
+      data: {
+        id: 'cmd-play',
+        name: 'play',
+        type: 1,
+        options: [{ name: 'query', type: 3, value: 'https://vt.tiktok.com/ZSk123abc' }],
+      },
+    } as unknown as APIInteraction;
+    const crossPlatformRes = await executeHttpInteraction(crossPlatformInSpotify, { rest, useCases });
+    assert.equal(crossPlatformRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
 
     const modalDownload = {
       id: 'int-dl-modal',
@@ -320,14 +349,14 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
       version: 1,
       type: InteractionType.ModalSubmit,
       guild_id: 'g1',
-      channel_id: cfg.channelId,
+      channel_id: cfg.spotifyChannelId,
       member: {
         permissions: '0',
         roles: [],
         user: { id: '100000000000000002', username: 'member', discriminator: '0', avatar: null },
       },
       data: {
-        custom_id: 'dl:m:go',
+        custom_id: 'dl:m:spotify',
         components: [
           {
             type: ComponentType.Label,
@@ -355,10 +384,10 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     const queryDownload = {
       ...wrongChannelDownload,
       id: 'int-dl-query',
-      channel_id: cfg.channelId,
+      channel_id: cfg.spotifyChannelId,
       data: {
-        id: 'cmd-dl',
-        name: 'download',
+        id: 'cmd-play',
+        name: 'play',
         type: 1,
         options: [{ name: 'query', type: 3, value: 'homesick wave to earth' }],
       },
@@ -372,14 +401,15 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     const tiktokDownload = {
       ...wrongChannelDownload,
       id: 'int-dl-tt',
-      channel_id: cfg.channelId,
+      channel_id: cfg.tiktokChannelId,
       data: {
-        id: 'cmd-dl',
-        name: 'download',
+        id: 'cmd-tt',
+        name: 'tiktok',
         type: 1,
-        options: [{ name: 'query', type: 3, value: 'https://vt.tiktok.com/ZSk123abc' }],
+        options: [{ name: 'url', type: 3, value: 'https://vt.tiktok.com/ZSk123abc' }],
       },
     } as unknown as APIInteraction;
+    assert.equal(isEphemeralHttpInteraction(tiktokDownload), false);
     const ttRes = await executeHttpInteraction(tiktokDownload, { rest, useCases });
     assert.equal(ttRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
     assert.ok(ttRes.embeds[0]?.description?.includes('@wavetoearth'));
@@ -388,5 +418,19 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     assert.ok(ttRes.embeds[0]?.description?.includes('live acoustic clip #indie'));
     assert.equal(ttRes.files?.[0]?.name, 'wave-to-earth-late-night-acoustic-session.mp4');
     assert.deepEqual(ttRes.files?.[0]?.data, fakeMp4);
+
+    const instagramInTiktok = {
+      ...wrongChannelDownload,
+      id: 'int-ig-wrong-ch',
+      channel_id: cfg.tiktokChannelId,
+      data: {
+        id: 'cmd-ig',
+        name: 'instagram',
+        type: 1,
+        options: [{ name: 'url', type: 3, value: 'https://www.instagram.com/reel/Dc8-_DptXHe/' }],
+      },
+    } as unknown as APIInteraction;
+    const igWrongRes = await executeHttpInteraction(instagramInTiktok, { rest, useCases });
+    assert.equal(igWrongRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
   });
 });

@@ -148,7 +148,7 @@ const setupGreetingBuilder = new SlashCommandBuilder()
 
 const setupDownloaderBuilder = new SlashCommandBuilder()
   .setName('setup-downloader')
-  .setDescription('Setup kategori & channel terpisah untuk Media Downloader (Spotify, YouTube, TikTok, IG)')
+  .setDescription('Setup kategori & 3 channel khusus Media Downloader (Spotify, TikTok, Instagram)')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
   .setContexts(InteractionContextType.Guild)
   .addChannelOption((opt) =>
@@ -156,13 +156,6 @@ const setupDownloaderBuilder = new SlashCommandBuilder()
       .setName('category')
       .setDescription('Kategori terpisah (opsional, buat baru jika kosong)')
       .addChannelTypes(ChannelType.GuildCategory)
-      .setRequired(false),
-  )
-  .addStringOption((opt) =>
-    opt
-      .setName('channel_name')
-      .setDescription('Nama channel downloader (opsional, default: media downloader)')
-      .setMaxLength(80)
       .setRequired(false),
   );
 
@@ -338,9 +331,8 @@ export const setupDownloaderCommand: BotCommand = {
     if (!interaction.guild || !interaction.guildId) return;
 
     const category = interaction.options.getChannel('category');
-    const channelName = interaction.options.getString('channel_name');
 
-    if (!category && !channelName) {
+    if (!category) {
       const panel = formatDownloaderSetupBuilderMessage(
         interaction.guild.name,
         interaction.user.id,
@@ -358,8 +350,7 @@ export const setupDownloaderCommand: BotCommand = {
 
     const setupResult = await useCases.manageDownloader.setupChannels({
       guildId: interaction.guildId,
-      parentId: category?.id ?? null,
-      channelName,
+      parentId: category.id,
     });
 
     const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
@@ -374,7 +365,7 @@ export const setupDownloaderCommand: BotCommand = {
       embeds: [
         formatSuccessEmbed(
           'Media Downloader Ready',
-          `Channel <#${setupResult.channelId}> (\`${setupResult.channelName}\`) di category <#${setupResult.categoryId}> siap digunakan.`,
+          `Category <#${setupResult.categoryId}> siap dengan 3 channel khusus:\n• <#${setupResult.spotifyChannelId}> (\`/play\`)\n• <#${setupResult.tiktokChannelId}> (\`/tiktok\`)\n• <#${setupResult.instagramChannelId}> (\`/instagram\`)`,
         ),
       ],
     });

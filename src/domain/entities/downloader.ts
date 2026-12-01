@@ -1,10 +1,15 @@
 export type DownloaderPlatform = 'spotify' | 'youtube' | 'tiktok' | 'instagram' | 'query';
 
+export type DownloaderChannelScope = 'spotify' | 'tiktok' | 'instagram';
+
 export interface DownloaderConfig {
   guildId: string;
   categoryId: string | null;
   channelId: string;
   panelMessageId: string;
+  spotifyChannelId?: string | null;
+  tiktokChannelId?: string | null;
+  instagramChannelId?: string | null;
 }
 
 export interface DownloaderLinkItem {

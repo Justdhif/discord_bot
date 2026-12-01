@@ -1,6 +1,13 @@
 import { PermissionFlagsBits } from 'discord.js';
 
-export const PUBLIC_SLASH_COMMANDS = new Set(['server-stats', 'kick', 'download']);
+export const PUBLIC_SLASH_COMMANDS = new Set([
+  'server-stats',
+  'kick',
+  'download',
+  'play',
+  'tiktok',
+  'instagram',
+]);
 
 export const COMMAND_REQUIRED_PERMISSIONS: Record<string, bigint> = {
   'setup-verify': PermissionFlagsBits.ManageGuild,

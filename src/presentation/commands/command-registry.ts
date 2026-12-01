@@ -7,7 +7,10 @@ import {
 import type { BotCommand } from './command-types.js';
 import {
   downloadCommand,
+  instagramCommand,
+  playCommand,
   serverStatsCommand,
+  tiktokCommand,
 } from './community.command.js';
 import { kickCommand } from './moderation.command.js';
 import {
@@ -41,6 +44,9 @@ export const BOT_COMMANDS: BotCommand[] = [
   rolePanelCommand,
   serverStatsCommand,
   downloadCommand,
+  playCommand,
+  tiktokCommand,
+  instagramCommand,
   kickCommand,
 ];
 

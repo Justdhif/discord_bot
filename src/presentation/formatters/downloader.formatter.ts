@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 import type {
   DownloadedMediaResult,
+  DownloaderChannelScope,
   DownloaderStats,
 } from '../../domain/entities/downloader.js';
 import {
@@ -71,7 +72,7 @@ export function formatDownloaderSetupBuilderMessage(
       '',
       sectionLabel('target penempatan'),
       `${GLYPHS.pointer} **Category:** ${categoryLabel}`,
-      `${GLYPHS.branch} Channel \`「📥」│media・downloader\` & panel tombol unduh akan dibuat di dalamnya.`,
+      `${GLYPHS.branch} Channel **Spotify** (\`/play\`), **TikTok** (\`/tiktok\`), dan **Instagram** (\`/instagram\`) otomatis dibuat di dalamnya.`,
       '',
       subtext('Pilih category yang ada di dropdown, atau klik tombol untuk membuat category terpisah baru.'),
     ].join('\n'),
@@ -102,27 +103,83 @@ export function formatDownloaderSetupBuilderMessage(
   };
 }
 
+const PANEL_SCOPE_META: Record<
+  DownloaderChannelScope,
+  {
+    title: string;
+    badges: string[];
+    commandHint: string;
+    featureLine: string;
+    buttonLabel: string;
+    buttonEmoji: string;
+    customId: string;
+  }
+> = {
+  spotify: {
+    title: 'Spotify & Music Downloader',
+    badges: ['spotify', 'youtube', 'lyrics'],
+    commandHint: '`/play query:<link spotify/youtube atau judul lagu>`',
+    featureLine: `${GLYPHS.branch} **Audio + Lirik** ${GLYPHS.dot} Link Spotify Track, YouTube, atau \`Judul - Artis\``,
+    buttonLabel: 'Play / Download Musik',
+    buttonEmoji: '🎵',
+    customId: 'dl:open:spotify',
+  },
+  tiktok: {
+    title: 'TikTok Downloader',
+    badges: ['tiktok', 'video'],
+    commandHint: '`/tiktok url:<link tiktok>`',
+    featureLine: `${GLYPHS.branch} **Video & Foto** ${GLYPHS.dot} Video tanpa watermark, foto & statistik kreator`,
+    buttonLabel: 'Download TikTok',
+    buttonEmoji: '🎬',
+    customId: 'dl:open:tiktok',
+  },
+  instagram: {
+    title: 'Instagram Downloader',
+    badges: ['instagram', 'reels'],
+    commandHint: '`/instagram url:<link post/reel/tv>`',
+    featureLine: `${GLYPHS.branch} **Post / Reel / TV** ${GLYPHS.dot} Unduh media Instagram beserta caption & stats`,
+    buttonLabel: 'Download Instagram',
+    buttonEmoji: '📸',
+    customId: 'dl:open:instagram',
+  },
+};
+
 export function formatDownloaderPanelMessage(
   guildName: string,
   channelId: string,
   visuals?: PublicEmbedVisuals,
+  scope?: DownloaderChannelScope,
 ): {
   embeds: EmbedBuilder[];
   components: Array<ActionRowBuilder<ButtonBuilder>>;
 } {
+  const meta = scope ? PANEL_SCOPE_META[scope] : null;
+  const badgeRow = [
+    badge(guildName),
+    ...(meta ? meta.badges : ['spotify', 'youtube', 'tiktok', 'instagram']).map((item) => badge(item)),
+  ].join(' ');
+  const commandHint = meta
+    ? meta.commandHint
+    : '`/download query:<link atau judul lagu>`';
+  const supportedLines = meta
+    ? [meta.featureLine]
+    : [
+        `${GLYPHS.branch} **Audio + Lirik** ${GLYPHS.dot} Link Spotify Track, YouTube, atau \`Judul - Artis\``,
+        `${GLYPHS.branch} **Social Media** ${GLYPHS.dot} Video, Foto & Stats TikTok / Instagram`,
+      ];
+
   const embed = applyPublicEmbedVisuals(
-    createThemeEmbed('info', 'Media Downloader', GLYPHS.anchor).setDescription(
+    createThemeEmbed('info', meta?.title ?? 'Media Downloader', GLYPHS.anchor).setDescription(
       [
-        `${badge(guildName)} ${badge('spotify')} ${badge('youtube')} ${badge('tiktok')} ${badge('instagram')}`,
+        badgeRow,
         '',
         sectionLabel('cara pakai'),
-        `${GLYPHS.pointer} Klik tombol **Download Media** di bawah lalu tempel link atau ketik judul lagu.`,
-        `${GLYPHS.branch} Atau jalankan \`/download query:<link atau judul lagu>\` langsung di <#${channelId}>.`,
+        `${GLYPHS.pointer} Klik tombol di bawah lalu tempel ${scope ? 'link/judul sesuai channel ini' : 'link atau ketik judul lagu'}.`,
+        `${GLYPHS.branch} Atau jalankan ${commandHint} langsung di <#${channelId}>.`,
         '',
         GLYPHS.divider,
         sectionLabel('didukung'),
-        `${GLYPHS.branch} **Audio + Lirik** ${GLYPHS.dot} Link Spotify Track, YouTube, atau \`Judul - Artis\``,
-        `${GLYPHS.branch} **Social Media** ${GLYPHS.dot} Video, Foto & Stats TikTok / Instagram`,
+        ...supportedLines,
         '',
         subtext('File <= 9.5 MB otomatis dilampirkan; file lebih besar dikirim via tombol tautan.'),
       ].join('\n'),
@@ -135,9 +192,9 @@ export function formatDownloaderPanelMessage(
     components: [
       new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder()
-          .setCustomId('dl:open')
-          .setLabel('Download Media')
-          .setEmoji('📥')
+          .setCustomId(meta?.customId ?? 'dl:open')
+          .setLabel(meta?.buttonLabel ?? 'Download Media')
+          .setEmoji(meta?.buttonEmoji ?? '📥')
           .setStyle(ButtonStyle.Primary),
       ),
     ],

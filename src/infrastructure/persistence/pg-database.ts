@@ -101,7 +101,14 @@ export async function ensurePgSchema(pool: Pool): Promise<void> {
       guild_id TEXT PRIMARY KEY,
       category_id TEXT,
       channel_id TEXT NOT NULL,
-      panel_message_id TEXT NOT NULL
+      panel_message_id TEXT NOT NULL,
+      spotify_channel_id TEXT,
+      tiktok_channel_id TEXT,
+      instagram_channel_id TEXT
     );
+
+    ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS spotify_channel_id TEXT;
+    ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS tiktok_channel_id TEXT;
+    ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS instagram_channel_id TEXT;
   `);
 }

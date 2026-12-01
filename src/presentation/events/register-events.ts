@@ -496,7 +496,6 @@ export function registerEvents(
         const setupResult = await useCases.manageDownloader.setupChannels({
           guildId: interaction.guildId,
           parentId: categoryId,
-          channelName: null,
         });
         const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
         await publishGatewayDownloaderPanel({
@@ -509,7 +508,7 @@ export function registerEvents(
           embeds: [
             formatSuccessEmbed(
               'Media Downloader Ready',
-              `Channel <#${setupResult.channelId}> (\`${setupResult.channelName}\`) di category <#${setupResult.categoryId}> siap digunakan.`,
+              `Category <#${setupResult.categoryId}> siap dengan 3 channel khusus:\n• <#${setupResult.spotifyChannelId}> (\`/play\`)\n• <#${setupResult.tiktokChannelId}> (\`/tiktok\`)\n• <#${setupResult.instagramChannelId}> (\`/instagram\`)`,
             ),
           ],
         });
@@ -518,7 +517,7 @@ export function registerEvents(
 
       if (interaction.isButton() && isDownloaderModalTrigger(interaction.customId)) {
         if (!interaction.guild || !interaction.guildId) return;
-        await interaction.showModal(buildDownloaderModal());
+        await interaction.showModal(buildDownloaderModal(interaction.customId));
         return;
       }
 

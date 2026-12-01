@@ -20,6 +20,7 @@ import {
   type CommandAccessPolicy,
 } from '../../application/validation/command-access.js';
 import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats-metrics.js';
+import type { DownloaderChannelScope } from '../../domain/entities/downloader.js';
 import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import {
@@ -285,7 +286,7 @@ export function tryExecuteFastHttpInteraction(
       if (!interaction.guild_id || !userId) {
         throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
       }
-      const modalJson = buildDownloaderModal().toJSON();
+      const modalJson = buildDownloaderModal(interaction.data?.custom_id ?? '').toJSON();
       return {
         type: InteractionResponseType.Modal,
         data: {
@@ -618,7 +619,9 @@ async function publishHttpDownloaderPanel(params: {
   member: { user: APIUser; roles?: readonly string[] } | undefined;
   setup: {
     categoryId: string | null;
-    channelId: string;
+    spotifyChannelId: string;
+    tiktokChannelId: string;
+    instagramChannelId: string;
   };
 }): Promise<void> {
   const visuals = params.member
@@ -630,16 +633,28 @@ async function publishHttpDownloaderPanel(params: {
         params.runtime.useCases.embedGifUrl,
       )
     : undefined;
-  const sent = await sendChannelPayload(
-    params.runtime.rest,
-    params.setup.channelId,
-    formatDownloaderPanelMessage(params.guildInfo.name, params.setup.channelId, visuals),
+  const targets: Array<{ scope: DownloaderChannelScope; channelId: string }> = [
+    { scope: 'spotify', channelId: params.setup.spotifyChannelId },
+    { scope: 'tiktok', channelId: params.setup.tiktokChannelId },
+    { scope: 'instagram', channelId: params.setup.instagramChannelId },
+  ];
+  const sentMessages = await Promise.all(
+    targets.map((target) =>
+      sendChannelPayload(
+        params.runtime.rest,
+        target.channelId,
+        formatDownloaderPanelMessage(params.guildInfo.name, target.channelId, visuals, target.scope),
+      ),
+    ),
   );
   await params.runtime.useCases.manageDownloader.saveConfig({
     guildId: params.guildId,
     categoryId: params.setup.categoryId,
-    channelId: params.setup.channelId,
-    panelMessageId: sent.id,
+    channelId: params.setup.spotifyChannelId,
+    panelMessageId: sentMessages[0]!.id,
+    spotifyChannelId: params.setup.spotifyChannelId,
+    tiktokChannelId: params.setup.tiktokChannelId,
+    instagramChannelId: params.setup.instagramChannelId,
   });
 }
 
@@ -790,9 +805,8 @@ async function handleChatCommand(
 
   if (commandName === 'setup-downloader') {
     const parentId = options.getSnowflake('category');
-    const channelName = options.getString('channel_name');
 
-    if (!parentId && !channelName) {
+    if (!parentId) {
       const guildInfo = await fetchGuildSummary(rest, guildId);
       const panel = formatDownloaderSetupBuilderMessage(guildInfo.name, member.user.id, null);
       return {
@@ -806,7 +820,6 @@ async function handleChatCommand(
       useCases.manageDownloader.setupChannels({
         guildId,
         parentId,
-        channelName,
       }),
     ]);
     await publishHttpDownloaderPanel({
@@ -820,7 +833,7 @@ async function handleChatCommand(
       embeds: [
         formatSuccessEmbed(
           'Media Downloader Ready',
-          `Channel <#${setupResult.channelId}> (\`${setupResult.channelName}\`) di category <#${setupResult.categoryId}> siap digunakan.`,
+          `Category <#${setupResult.categoryId}> siap dengan 3 channel khusus:\n• <#${setupResult.spotifyChannelId}> (\`/play\`)\n• <#${setupResult.tiktokChannelId}> (\`/tiktok\`)\n• <#${setupResult.instagramChannelId}> (\`/instagram\`)`,
         ).toJSON(),
       ],
     };
@@ -934,14 +947,26 @@ async function handleChatCommand(
     };
   }
 
-  if (commandName === 'download') {
-    const url = options.getString('query') ?? options.getRequiredString('url');
+  const DOWNLOADER_COMMAND_SCOPE: Record<string, DownloaderChannelScope | undefined> = {
+    play: 'spotify',
+    tiktok: 'tiktok',
+    instagram: 'instagram',
+    download: undefined,
+  };
+
+  if (commandName in DOWNLOADER_COMMAND_SCOPE) {
+    const scope = DOWNLOADER_COMMAND_SCOPE[commandName];
+    const url =
+      scope === 'tiktok' || scope === 'instagram'
+        ? options.getRequiredString('url')
+        : (options.getString('query') ?? options.getRequiredString('url'));
     const [guildInfo, result] = await Promise.all([
       fetchGuildSummary(rest, guildId),
       useCases.manageDownloader.download({
         guildId,
         channelId: interaction.channel_id ?? null,
         url,
+        scope,
       }),
     ]);
     const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
@@ -1053,7 +1078,6 @@ async function handleComponentInteraction(
       runtime.useCases.manageDownloader.setupChannels({
         guildId,
         parentId: categoryId,
-        channelName: null,
       }),
     ]);
     await publishHttpDownloaderPanel({
@@ -1067,7 +1091,7 @@ async function handleComponentInteraction(
       embeds: [
         formatSuccessEmbed(
           'Media Downloader Ready',
-          `Channel <#${setupResult.channelId}> (\`${setupResult.channelName}\`) di category <#${setupResult.categoryId}> siap digunakan.`,
+          `Category <#${setupResult.categoryId}> siap dengan 3 channel khusus:\n• <#${setupResult.spotifyChannelId}> (\`/play\`)\n• <#${setupResult.tiktokChannelId}> (\`/tiktok\`)\n• <#${setupResult.instagramChannelId}> (\`/instagram\`)`,
         ).toJSON(),
       ],
     };
