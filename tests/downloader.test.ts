@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   type APIInteraction,
+  ButtonStyle,
   ComponentType,
   InteractionResponseType,
   InteractionType,
@@ -26,6 +27,7 @@ import type {
 import { ApiDownloaderClient } from '../src/infrastructure/downloader/api-downloader.client.js';
 import type { AppUseCases } from '../src/presentation/commands/command-types.js';
 import {
+  addAttachmentDownloadButton,
   formatDownloadedMediaMessage,
   formatDownloaderLyricsCopyMessage,
   formatDownloaderLyricsMessage,
@@ -137,6 +139,62 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     );
     assert.throws(() => parseDownloaderUrl('https://www.youtube.com/@wavetoearth'), ValidationError);
     assert.throws(() => parseDownloaderUrl('https://example.com/file.mp4'), ValidationError);
+  });
+
+  it('keeps a download link when the audio is attached and its source URL is too long', async () => {
+    const baseUrl = 'https://api-downloader.netlify.app';
+    const streamPath = '/api/audio/stream?q=spotify%3Atrack%3Atrack-id';
+    const streamUrl = `${baseUrl}${streamPath}`;
+    const longAudioUrl = `https://cdn.example.com/audio?token=${'x'.repeat(520)}`;
+    const client = new ApiDownloaderClient({
+      baseUrl,
+      fetchFn: async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.startsWith(`${baseUrl}/api/play?`)) {
+          return Response.json({
+            success: true,
+            provider: 'spotify',
+            data: {
+              title: 'Track',
+              type: 'audio',
+              audio: {
+                url: longAudioUrl,
+                streamPath,
+                type: 'audio',
+                quality: '320kbps',
+              },
+              lyrics: { plainLyrics: 'Track lyrics' },
+            },
+          });
+        }
+        if (url === longAudioUrl) return new Response('Not found', { status: 404 });
+        if (url === streamUrl) {
+          return new Response(new Uint8Array([0x49, 0x44, 0x33]), {
+            headers: { 'content-type': 'audio/mpeg' },
+          });
+        }
+        return new Response('Not found', { status: 404 });
+      },
+    });
+
+    const result = await client.extractAndFetch(
+      'spotify',
+      'https://open.spotify.com/track/track-id',
+    );
+    assert.ok(result.attachedFile);
+    const message = formatDownloadedMediaMessage(result);
+    assert.equal(message.attachmentDownloadLabel, 'Download 320kbps');
+    const buttons = addAttachmentDownloadButton(
+      message.components,
+      'https://cdn.discordapp.com/attachments/audio.mp3',
+      message.attachmentDownloadLabel!,
+    )[0]!.toJSON().components;
+    const downloadButton = buttons[0];
+    assert.ok(downloadButton && 'url' in downloadButton);
+    if (downloadButton && 'url' in downloadButton) {
+      assert.equal(downloadButton.style, ButtonStyle.Link);
+      assert.equal(downloadButton.url, 'https://cdn.discordapp.com/attachments/audio.mp3');
+    }
   });
 
   it('switches between lyrics, track summary, and a private copyable lyrics response', async () => {
@@ -754,5 +812,49 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
       files: [{ name: 'test.mp3', data: new Uint8Array([1, 2, 3]), contentType: 'audio/mpeg' }],
     });
     assert.equal(patchCalls, 2);
+  });
+
+  it('adds a Discord attachment download button after the upload response', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    let patchCalls = 0;
+    const mockRest = {
+      async patch(_route: string, opts: { body?: Record<string, unknown> }) {
+        patchCalls += 1;
+        bodies.push(opts.body ?? {});
+        if (patchCalls === 1) {
+          return {
+            attachments: [
+              {
+                id: 'attachment-1',
+                filename: 'audio.mp3',
+                url: 'https://cdn.discordapp.com/attachments/audio.mp3',
+              },
+            ],
+          };
+        }
+        return {};
+      },
+    } as unknown as REST;
+
+    await patchInteractionOriginalMessage(mockRest, 'app-1', 'tok-1', {
+      embeds: [],
+      components: [{ type: ComponentType.ActionRow, components: [] }],
+      files: [{ name: 'audio.mp3', data: new Uint8Array([1, 2, 3]) }],
+      attachmentDownloadLabel: 'Download 320kbps',
+    });
+
+    assert.equal(patchCalls, 2);
+    const secondBody = bodies[1]!;
+    const rows = secondBody.components as Array<{
+      components: Array<{ style?: number; url?: string }>;
+    }>;
+    assert.equal(rows[0]?.components[0]?.style, ButtonStyle.Link);
+    assert.equal(
+      rows[0]?.components[0]?.url,
+      'https://cdn.discordapp.com/attachments/audio.mp3',
+    );
+    assert.deepEqual(secondBody.attachments, [
+      { id: 'attachment-1', filename: 'audio.mp3', description: undefined },
+    ]);
   });
 });

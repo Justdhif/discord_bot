@@ -10,7 +10,10 @@ import {
   resolveGuildAttachmentLimitBytes,
 } from '../../domain/entities/downloader.js';
 import { formatServerStatsEmbed } from '../formatters/admin.formatter.js';
-import { formatDownloadedMediaMessage } from '../formatters/downloader.formatter.js';
+import {
+  addAttachmentDownloadButton,
+  formatDownloadedMediaMessage,
+} from '../formatters/downloader.formatter.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { AppUseCases, BotCommand } from './command-types.js';
 
@@ -66,7 +69,7 @@ async function executeDownloaderCommand(
     buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
   ]);
   const formatted = formatDownloadedMediaMessage(result, visuals);
-  await interaction.editReply({
+  const reply = await interaction.editReply({
     embeds: formatted.embeds,
     components: formatted.components,
     files: formatted.files.map((file) =>
@@ -75,6 +78,18 @@ async function executeDownloaderCommand(
       }),
     ),
   });
+  if (formatted.attachmentDownloadLabel) {
+    const attachmentUrl = reply.attachments.first()?.url;
+    if (attachmentUrl) {
+      await interaction.editReply({
+        components: addAttachmentDownloadButton(
+          formatted.components,
+          attachmentUrl,
+          formatted.attachmentDownloadLabel,
+        ),
+      });
+    }
+  }
 }
 
 const downloadBuilder = new SlashCommandBuilder()

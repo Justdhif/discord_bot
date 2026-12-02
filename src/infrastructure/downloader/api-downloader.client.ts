@@ -182,7 +182,11 @@ export class ApiDownloaderClient implements DownloaderClient {
       durationSec,
     );
 
-    if (!attachedFile && raw.audio?.streamPath && !downloads.some((d) => d.url.length <= 512)) {
+    if (
+      !attachedFile &&
+      raw.audio?.streamPath &&
+      !downloads.some((d) => /^https?:\/\//i.test(d.url) && d.url.length <= 512)
+    ) {
       downloads.unshift({
         url: `${this.baseUrl}${raw.audio.streamPath}`,
         type: raw.audio.type || 'audio',

@@ -305,6 +305,20 @@ export function formatDownloaderLyricsCopyMessage(
     .setFooter({ text: `Pilih teks lirik untuk menyalinnya · ${title}` });
 }
 
+export function addAttachmentDownloadButton(
+  components: Array<ActionRowBuilder<ButtonBuilder>>,
+  url: string,
+  label: string,
+): Array<ActionRowBuilder<ButtonBuilder>> {
+  const existingButtons = components.flatMap((row) => row.components);
+  return [
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      createLinkButton(url, label),
+      ...existingButtons,
+    ),
+  ];
+}
+
 export function formatDownloadedMediaMessage(
   result: DownloadedMediaResult,
   visuals?: PublicEmbedVisuals,
@@ -312,6 +326,7 @@ export function formatDownloadedMediaMessage(
   embeds: EmbedBuilder[];
   components: Array<ActionRowBuilder<ButtonBuilder>>;
   files: Array<{ name: string; data: Uint8Array; contentType: string }>;
+  attachmentDownloadLabel: string | null;
 } {
   const badges = [badge(result.platform), badge(result.mediaKind)];
   if (result.lyrics) badges.push(badge('lyrics'));
@@ -360,6 +375,13 @@ export function formatDownloadedMediaMessage(
   const validDownloads = result.downloads
     .filter((item) => /^https?:\/\//i.test(item.url) && item.url.length <= 512)
     .slice(0, 3);
+  const attachmentDownloadLabel =
+    result.attachedFile && validDownloads.length === 0
+      ? `Download ${result.downloads[0]?.quality || result.downloads[0]?.type || 'File'}`.slice(
+          0,
+          80,
+        )
+      : null;
 
   if (!result.attachedFile) {
     lines.push(
@@ -399,5 +421,6 @@ export function formatDownloadedMediaMessage(
     embeds: [embed],
     components: actionButtons.length > 0 ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...actionButtons)] : [],
     files,
+    attachmentDownloadLabel,
   };
 }

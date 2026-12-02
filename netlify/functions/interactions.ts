@@ -6,10 +6,6 @@ import {
 } from 'discord.js';
 import { parseAllowedUserIds } from '../../src/application/validation/command-access.js';
 import {
-  buildDownloaderLyricsModal,
-  isDownloaderLyricsAction,
-} from '../../src/presentation/helpers/downloader-handler.js';
-import {
   resolveInitialHttpAck,
   tryExecuteFastHttpInteraction,
 } from '../../src/presentation/http/discord-http-interactions.js';
@@ -50,21 +46,6 @@ export default async function handler(req: Request): Promise<Response> {
   });
   if (fastResponse) {
     return Response.json(fastResponse);
-  }
-
-  if (
-    interaction.type === InteractionType.MessageComponent &&
-    isDownloaderLyricsAction(interaction.data?.custom_id ?? '')
-  ) {
-    const modalJson = (await buildDownloaderLyricsModal(interaction.data.custom_id)).toJSON();
-    return Response.json({
-      type: InteractionResponseType.Modal,
-      data: {
-        custom_id: modalJson.custom_id,
-        title: modalJson.title,
-        components: modalJson.components,
-      },
-    });
   }
 
   const internalTimestamp = Math.floor(Date.now() / 1000).toString();

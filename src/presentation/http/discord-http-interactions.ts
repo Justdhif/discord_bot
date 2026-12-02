@@ -61,6 +61,7 @@ import {
   formatDownloaderPanelMessage,
   formatDownloaderSetupBuilderMessage,
 } from '../formatters/downloader.formatter.js';
+import { createLinkButton } from '../theme/button-theme.js';
 import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
 import {
   formatVerifyPanelMessage,
@@ -128,6 +129,7 @@ export interface HttpInteractionPayload {
   components?: unknown[];
   attachments?: Array<{ id: string; filename: string; description?: string | null }>;
   files?: Array<{ name: string; data: Uint8Array; contentType?: string }>;
+  attachmentDownloadLabel?: string | null;
   flags?: number;
 }
 
@@ -1004,6 +1006,7 @@ async function handleChatCommand(
       embeds: formatted.embeds.map((e) => e.toJSON()),
       components: formatted.components.map((c) => c.toJSON()),
       files: formatted.files,
+      attachmentDownloadLabel: formatted.attachmentDownloadLabel,
     };
   }
 
@@ -1381,6 +1384,7 @@ export async function executeHttpInteraction(
           embeds: result.embeds.map((e) => e.toJSON()),
           components: result.components.map((c) => c.toJSON()),
           files: result.files,
+          attachmentDownloadLabel: result.attachmentDownloadLabel,
         };
       }
 
@@ -1439,6 +1443,53 @@ function isDiscordPayloadTooLarge(error: unknown): boolean {
   return err.status === 413 || err.code === 40005;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function readMessageAttachments(
+  value: unknown,
+): Array<{ id: string; filename: string; description?: string | null; url: string }> {
+  if (!isRecord(value) || !Array.isArray(value.attachments)) return [];
+  return value.attachments.flatMap((attachment) => {
+    if (
+      !isRecord(attachment) ||
+      typeof attachment.id !== 'string' ||
+      typeof attachment.filename !== 'string' ||
+      typeof attachment.url !== 'string'
+    ) {
+      return [];
+    }
+    return [{
+      id: attachment.id,
+      filename: attachment.filename,
+      description:
+        typeof attachment.description === 'string' || attachment.description === null
+          ? attachment.description
+          : undefined,
+      url: attachment.url,
+    }];
+  });
+}
+
+function addAttachmentDownloadButtonToRows(
+  components: unknown[],
+  url: string,
+  label: string,
+): unknown[] {
+  const linkButton = createLinkButton(url, label).toJSON();
+  const [first, ...remaining] = components;
+  if (
+    isRecord(first) &&
+    first.type === ComponentType.ActionRow &&
+    Array.isArray(first.components) &&
+    first.components.length < 5
+  ) {
+    return [{ ...first, components: [linkButton, ...first.components] }, ...remaining];
+  }
+  return [{ type: ComponentType.ActionRow, components: [linkButton] }, ...components];
+}
+
 export async function patchInteractionOriginalMessage(
   rest: REST,
   applicationId: string,
@@ -1458,8 +1509,10 @@ export async function patchInteractionOriginalMessage(
     contentType: file.contentType,
   }));
 
+  const route = Routes.webhookMessage(applicationId, interactionToken, '@original');
+  let response: unknown;
   try {
-    await rest.patch(Routes.webhookMessage(applicationId, interactionToken, '@original'), {
+    response = await rest.patch(route, {
       body,
       files,
     });
@@ -1471,5 +1524,27 @@ export async function patchInteractionOriginalMessage(
       return;
     }
     throw error;
+  }
+
+  if (payload.attachmentDownloadLabel) {
+    const attachments = readMessageAttachments(response);
+    const firstAttachment = attachments[0];
+    if (firstAttachment) {
+      await rest.patch(route, {
+        body: {
+          ...body,
+          components: addAttachmentDownloadButtonToRows(
+            payload.components ?? [],
+            firstAttachment.url,
+            payload.attachmentDownloadLabel,
+          ),
+          attachments: attachments.map(({ id, filename, description }) => ({
+            id,
+            filename,
+            description,
+          })),
+        },
+      });
+    }
   }
 }

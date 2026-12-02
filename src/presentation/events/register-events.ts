@@ -75,6 +75,7 @@ import {
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
 import {
+  addAttachmentDownloadButton,
   formatDownloaderLyricsCopyMessage,
   formatDownloaderLyricsMessage,
   restoreDownloaderMessageSnapshot,
@@ -631,7 +632,7 @@ export function registerEvents(
           maxAttachmentBytes: resolveGuildAttachmentLimitBytes(interaction.guild.premiumTier),
           useCases,
         });
-        await interaction.editReply({
+        const reply = await interaction.editReply({
           embeds: result.embeds,
           components: result.components,
           files: result.files.map((file) =>
@@ -640,6 +641,18 @@ export function registerEvents(
             }),
           ),
         });
+        if (result.attachmentDownloadLabel) {
+          const attachmentUrl = reply.attachments.first()?.url;
+          if (attachmentUrl) {
+            await interaction.editReply({
+              components: addAttachmentDownloadButton(
+                result.components,
+                attachmentUrl,
+                result.attachmentDownloadLabel,
+              ),
+            });
+          }
+        }
         return;
       }
 

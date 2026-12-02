@@ -13,6 +13,7 @@ import {
   decodeStatsMetricsMask,
   encodeStatsMetricsMask,
 } from '../src/application/validation/server-stats-metrics.js';
+import interactionsHandler from '../netlify/functions/interactions.js';
 import type { AppUseCases } from '../src/presentation/commands/command-types.js';
 import {
   executeHttpInteraction,
@@ -84,6 +85,64 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(isEphemeralHttpInteraction(publicCmd), false);
     assert.equal(isEphemeralHttpInteraction(adminCmd), true);
     assert.equal(isEphemeralHttpInteraction(component), true);
+  });
+
+  it('routes the lyrics button through the message-update worker, not a modal', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const publicKeyHex = publicKey
+      .export({ format: 'der', type: 'spki' })
+      .subarray(-32)
+      .toString('hex');
+    const payload = {
+      id: 'lyrics-button',
+      application_id: 'app',
+      token: 'interaction-token',
+      version: 1,
+      type: InteractionType.MessageComponent,
+      guild_id: 'guild',
+      channel_id: 'channel',
+      member: {
+        permissions: '0',
+        roles: [],
+        user: { id: 'user', username: 'member', discriminator: '0', avatar: null },
+      },
+      data: { component_type: ComponentType.Button, custom_id: 'dl:l:homesick|wave to earth' },
+      message: { id: 'message', channel_id: 'channel', embeds: [], components: [] },
+    };
+    const rawBody = JSON.stringify(payload);
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const signature = sign(
+      null,
+      Buffer.from(timestamp + rawBody, 'utf8'),
+      privateKey,
+    ).toString('hex');
+    const previousPublicKey = process.env.DISCORD_PUBLIC_KEY;
+    const previousToken = process.env.DISCORD_TOKEN;
+    const originalFetch = globalThis.fetch;
+    process.env.DISCORD_PUBLIC_KEY = publicKeyHex;
+    process.env.DISCORD_TOKEN = 'test-token';
+    globalThis.fetch = async () => new Response(null, { status: 200 });
+
+    try {
+      const response = await interactionsHandler(
+        new Request('https://bot.example/.netlify/functions/interactions', {
+          method: 'POST',
+          headers: {
+            'x-signature-ed25519': signature,
+            'x-signature-timestamp': timestamp,
+          },
+          body: rawBody,
+        }),
+      );
+      const result = (await response.json()) as { type: number };
+      assert.equal(result.type, InteractionResponseType.DeferredMessageUpdate);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (previousPublicKey === undefined) delete process.env.DISCORD_PUBLIC_KEY;
+      else process.env.DISCORD_PUBLIC_KEY = previousPublicKey;
+      if (previousToken === undefined) delete process.env.DISCORD_TOKEN;
+      else process.env.DISCORD_TOKEN = previousToken;
+    }
   });
 
   it('executes HTTP chat commands, stats builder interactions, and enforces permissions', async () => {

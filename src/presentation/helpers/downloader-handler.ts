@@ -307,6 +307,7 @@ export async function handleDownloaderModalSubmit(params: {
   embeds: EmbedBuilder[];
   components: Array<ActionRowBuilder<ButtonBuilder>>;
   files: Array<{ name: string; data: Uint8Array; contentType: string }>;
+  attachmentDownloadLabel: string | null;
 }> {
   const scope = params.customId.startsWith('dl:m:')
     ? parseModalScope(params.customId.slice('dl:m:'.length))
