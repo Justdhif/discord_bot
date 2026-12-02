@@ -4,13 +4,18 @@ import {
   ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
-  type EmbedBuilder,
+  type APIActionRowComponent,
+  type APIButtonComponent,
+  type APIEmbed,
+  EmbedBuilder,
 } from 'discord.js';
 import type {
   DownloadedMediaResult,
   DownloaderChannelScope,
+  DownloaderMessageSnapshot,
   DownloaderStats,
 } from '../../domain/entities/downloader.js';
+import { ValidationError } from '../../domain/errors/domain-error.js';
 import {
   applyPublicEmbedVisuals,
   badge,
@@ -183,11 +188,127 @@ export function formatDownloaderPanelMessage(
   };
 }
 
-function buildLyricsButtonCustomId(title: string, artist: string | null): string {
+export function buildDownloaderLyricsCustomId(
+  action: 'lyrics' | 'back' | 'copy',
+  title: string,
+  artist: string | null,
+): string {
   const cleanTitle = title.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
   const cleanArtist = (artist ?? '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
   const payload = cleanArtist ? `${cleanTitle}|${cleanArtist}` : cleanTitle;
-  return `dl:l:${payload}`.slice(0, 100);
+  const prefix = action === 'back' ? 'dl:b:' : action === 'copy' ? 'dl:c:' : 'dl:l:';
+  return `${prefix}${payload}`.slice(0, 100);
+}
+
+function truncateLyrics(lyrics: string, maxLength = 4000): string {
+  return lyrics.length > maxLength ? `${lyrics.slice(0, maxLength - 1).trimEnd()}…` : lyrics;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isButtonComponent(value: unknown): value is APIButtonComponent {
+  return (
+    isRecord(value) &&
+    value.type === 2 &&
+    typeof value.style === 'number' &&
+    (typeof value.url === 'string' || typeof value.custom_id === 'string')
+  );
+}
+
+function isButtonActionRow(
+  value: unknown,
+): value is APIActionRowComponent<APIButtonComponent> {
+  return (
+    isRecord(value) &&
+    value.type === 1 &&
+    Array.isArray(value.components) &&
+    value.components.every(isButtonComponent)
+  );
+}
+
+export function restoreDownloaderMessageSnapshot(snapshot: DownloaderMessageSnapshot): {
+  content: string | null;
+  embeds: EmbedBuilder[];
+  components: Array<ActionRowBuilder<ButtonBuilder>>;
+  attachments: DownloaderMessageSnapshot['attachments'];
+} {
+  if (
+    (snapshot.content !== null && typeof snapshot.content !== 'string') ||
+    !Array.isArray(snapshot.embeds) ||
+    !Array.isArray(snapshot.components) ||
+    !Array.isArray(snapshot.attachments)
+  ) {
+    throw new ValidationError('Snapshot pesan downloader tidak valid atau sudah kedaluwarsa.');
+  }
+  const embeds = snapshot.embeds.map((embed) => {
+    if (!isRecord(embed)) {
+      throw new ValidationError('Snapshot embed downloader tidak valid.');
+    }
+    return EmbedBuilder.from(embed as APIEmbed);
+  });
+  const components = snapshot.components.map((component) => {
+    if (!isButtonActionRow(component)) {
+      throw new ValidationError('Snapshot tombol downloader tidak valid.');
+    }
+    return ActionRowBuilder.from<ButtonBuilder>(component);
+  });
+  if (
+    !snapshot.attachments.every(
+      (attachment) =>
+        isRecord(attachment) &&
+        typeof attachment.id === 'string' &&
+        typeof attachment.filename === 'string' &&
+        (attachment.description === undefined ||
+          attachment.description === null ||
+          typeof attachment.description === 'string'),
+    )
+  ) {
+    throw new ValidationError('Snapshot lampiran downloader tidak valid.');
+  }
+  return { content: snapshot.content, embeds, components, attachments: snapshot.attachments };
+}
+
+export function formatDownloaderLyricsMessage(
+  title: string,
+  artist: string | null,
+  lyrics: string | null,
+): {
+  embeds: EmbedBuilder[];
+  components: Array<ActionRowBuilder<ButtonBuilder>>;
+} {
+  const track = `**${title}**${artist ? ` — ${artist}` : ''}`;
+  const description = lyrics
+    ? `${track}\n\n${truncateLyrics(lyrics, 4096 - track.length - 2)}`
+    : `${track}\n\n${subtext('Lirik belum ditemukan untuk lagu ini.')}`;
+  const embed = createThemeEmbed('info', 'Lirik Lagu', GLYPHS.anchor).setDescription(description);
+  return {
+    embeds: [embed],
+    components: [
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder()
+          .setCustomId(buildDownloaderLyricsCustomId('back', title, artist))
+          .setLabel('Kembali')
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId(buildDownloaderLyricsCustomId('copy', title, artist))
+          .setLabel('Salin')
+          .setStyle(ButtonStyle.Primary),
+      ),
+    ],
+  };
+}
+
+export function formatDownloaderLyricsCopyMessage(
+  title: string,
+  lyrics: string | null,
+): EmbedBuilder {
+  return createThemeEmbed('info', 'Lirik Siap Disalin', GLYPHS.anchor)
+    .setDescription(
+      lyrics ? truncateLyrics(lyrics) : 'Lirik belum ditemukan untuk lagu ini.',
+    )
+    .setFooter({ text: `Pilih teks lirik untuk menyalinnya · ${title}` });
 }
 
 export function formatDownloadedMediaMessage(
@@ -274,7 +395,7 @@ export function formatDownloadedMediaMessage(
   if (result.lyrics || result.mediaKind === 'audio') {
     actionButtons.push(
       new ButtonBuilder()
-        .setCustomId(buildLyricsButtonCustomId(result.title, result.artist))
+        .setCustomId(buildDownloaderLyricsCustomId('lyrics', result.title, result.artist))
         .setLabel('Lirik')
         .setEmoji('📝')
         .setStyle(ButtonStyle.Secondary),

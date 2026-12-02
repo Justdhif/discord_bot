@@ -107,6 +107,12 @@ export async function ensurePgSchema(pool: Pool): Promise<void> {
       instagram_channel_id TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS downloader_message_snapshots (
+      message_id TEXT PRIMARY KEY,
+      snapshot_json JSONB NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL
+    );
+
     ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS spotify_channel_id TEXT;
     ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS tiktok_channel_id TEXT;
     ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS instagram_channel_id TEXT;

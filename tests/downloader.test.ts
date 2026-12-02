@@ -13,6 +13,7 @@ import { parseDownloaderUrl } from '../src/application/validation/downloader-url
 import {
   DEFAULT_DISCORD_ATTACHMENT_BYTES,
   type DownloaderConfig,
+  type DownloaderMessageSnapshot,
   NETLIFY_STREAM_ATTACHMENT_BYTES,
   resolveGuildAttachmentLimitBytes,
 } from '../src/domain/entities/downloader.js';
@@ -24,10 +25,17 @@ import type {
 } from '../src/domain/services/discord-gateway.js';
 import { ApiDownloaderClient } from '../src/infrastructure/downloader/api-downloader.client.js';
 import type { AppUseCases } from '../src/presentation/commands/command-types.js';
-import { formatDownloadedMediaMessage } from '../src/presentation/formatters/downloader.formatter.js';
+import {
+  formatDownloadedMediaMessage,
+  formatDownloaderLyricsCopyMessage,
+  formatDownloaderLyricsMessage,
+} from '../src/presentation/formatters/downloader.formatter.js';
 import {
   buildDownloaderLyricsModal,
+  fetchDownloaderLyrics,
+  isDownloaderLyricsBackAction,
   isDownloaderLyricsAction,
+  isDownloaderLyricsCopyAction,
 } from '../src/presentation/helpers/downloader-handler.js';
 import {
   executeHttpInteraction,
@@ -43,6 +51,7 @@ import {
 
 function createDownloaderHarness(fetchFn: typeof fetch) {
   const configs = new Map<string, DownloaderConfig>();
+  const messageSnapshots = new Map<string, DownloaderMessageSnapshot>();
   const channels = new Map<string, CreatedChannelResult>();
   let seq = 0;
 
@@ -52,6 +61,12 @@ function createDownloaderHarness(fetchFn: typeof fetch) {
     },
     async upsertConfig(config) {
       configs.set(config.guildId, { ...config });
+    },
+    async saveMessageSnapshot(messageId, snapshot) {
+      messageSnapshots.set(messageId, snapshot);
+    },
+    async getMessageSnapshot(messageId) {
+      return messageSnapshots.get(messageId) ?? null;
     },
   };
 
@@ -122,6 +137,109 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     );
     assert.throws(() => parseDownloaderUrl('https://www.youtube.com/@wavetoearth'), ValidationError);
     assert.throws(() => parseDownloaderUrl('https://example.com/file.mp4'), ValidationError);
+  });
+
+  it('switches between lyrics, track summary, and a private copyable lyrics response', async () => {
+    const fetchLyrics: typeof fetch = async () =>
+      Response.json([{ syncedLyrics: '[00:01.00]First line\n[00:02.00]Second line' }]);
+    const lyrics = await fetchDownloaderLyrics('dl:l:homesick|wave to earth', fetchLyrics);
+    assert.equal(lyrics, 'First line\nSecond line');
+
+    const lyricsView = formatDownloaderLyricsMessage('homesick', 'wave to earth', lyrics);
+    const lyricButtons = lyricsView.components[0]!.toJSON().components;
+    const backId = lyricButtons[0] && 'custom_id' in lyricButtons[0] ? lyricButtons[0].custom_id : '';
+    const copyId = lyricButtons[1] && 'custom_id' in lyricButtons[1] ? lyricButtons[1].custom_id : '';
+    assert.equal(backId, 'dl:b:homesick|wave to earth');
+    assert.equal(copyId, 'dl:c:homesick|wave to earth');
+    assert.ok(isDownloaderLyricsBackAction(backId));
+    assert.ok(isDownloaderLyricsCopyAction(copyId));
+    assert.ok(
+      formatDownloaderLyricsCopyMessage('homesick', lyrics)
+        .toJSON().description?.includes('First line'),
+    );
+    assert.ok(isDownloaderLyricsAction('dl:l:homesick|wave to earth'));
+  });
+
+  it('updates the downloader message for lyrics and back actions while keeping copy private', async () => {
+    const user = {
+      id: '100000000000000002',
+      username: 'member',
+      discriminator: '0',
+      avatar: null,
+    };
+    const makeButtonInteraction = (customId: string) =>
+      ({
+        id: 'lyrics-interaction',
+        application_id: 'app',
+        token: 'token',
+        version: 1,
+        type: InteractionType.MessageComponent,
+        guild_id: 'g1',
+        channel_id: 'c1',
+        member: { permissions: '0', roles: [], user },
+        data: { component_type: ComponentType.Button, custom_id: customId },
+        message: {
+          id: 'message',
+          channel_id: 'c1',
+          author: user,
+          content: 'Original content',
+          embeds: [{ type: 'rich', thumbnail: { url: 'https://example.com/cover.jpg' } }],
+          components: [],
+          attachments: [{ id: 'audio-attachment', filename: 'track.mp3', description: null }],
+        },
+      }) as unknown as APIInteraction;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => Response.json([{ plainLyrics: 'First line\nSecond line' }]);
+    const snapshot: DownloaderMessageSnapshot = {
+      content: null,
+      embeds: [{ title: 'Original card', description: 'Original details', color: 0x22c55e }],
+      components: [
+        {
+          type: 1,
+          components: [{ type: 2, style: 5, label: 'Download', url: 'https://example.com/audio' }],
+        },
+      ],
+      attachments: [{ id: 'audio-attachment', filename: 'track.mp3', description: null }],
+    };
+
+    try {
+      const runtime = {
+        rest: {} as REST,
+        useCases: {
+          manageDownloader: {
+            async saveMessageSnapshot() {},
+            async getMessageSnapshot() {
+              return snapshot;
+            },
+          },
+        } as unknown as AppUseCases,
+      };
+      const lyricsInteraction = makeButtonInteraction('dl:l:homesick|wave to earth');
+      const lyricsResponse = await executeHttpInteraction(lyricsInteraction, runtime);
+      assert.ok(lyricsResponse.embeds[0]?.description?.includes('First line'));
+      assert.equal(lyricsResponse.content, 'Original content');
+      assert.equal(lyricsResponse.attachments?.[0]?.id, 'audio-attachment');
+      assert.equal(resolveInitialHttpAck(lyricsInteraction).type, InteractionResponseType.DeferredMessageUpdate);
+
+      const backResponse = await executeHttpInteraction(
+        makeButtonInteraction('dl:b:homesick|wave to earth'),
+        runtime,
+      );
+      assert.equal(backResponse.embeds[0]?.title, 'Original card');
+      assert.equal(backResponse.content, null);
+      assert.equal(backResponse.components?.length, 1);
+      assert.equal(backResponse.attachments?.[0]?.id, 'audio-attachment');
+
+      const copyInteraction = makeButtonInteraction('dl:c:homesick|wave to earth');
+      const copyResponse = await executeHttpInteraction(copyInteraction, runtime);
+      assert.ok(copyResponse.embeds[0]?.description?.includes('Second line'));
+      assert.equal(
+        resolveInitialHttpAck(copyInteraction).type,
+        InteractionResponseType.DeferredChannelMessageWithSource,
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it('sets up dedicated category + channel, enforces channel restriction, and downloads via /api/play and /api/tiktok', async () => {

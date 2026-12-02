@@ -2,6 +2,7 @@ import type {
   DownloadedMediaResult,
   DownloaderChannelScope,
   DownloaderConfig,
+  DownloaderMessageSnapshot,
   DownloaderPlatform,
 } from '../../domain/entities/downloader.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
@@ -85,6 +86,23 @@ export class ManageDownloaderUseCase {
 
   async saveConfig(config: DownloaderConfig): Promise<void> {
     await this.repo.upsertConfig(config);
+  }
+
+  async saveMessageSnapshot(
+    messageId: string,
+    snapshot: DownloaderMessageSnapshot,
+  ): Promise<void> {
+    if (!messageId.trim() || JSON.stringify(snapshot).length > 30_000) {
+      throw new ValidationError('Snapshot pesan downloader tidak valid.');
+    }
+    await this.repo.saveMessageSnapshot(messageId, snapshot);
+  }
+
+  async getMessageSnapshot(messageId: string): Promise<DownloaderMessageSnapshot | null> {
+    if (!messageId.trim()) {
+      throw new ValidationError('ID pesan downloader tidak valid.');
+    }
+    return this.repo.getMessageSnapshot(messageId);
   }
 
   async setupChannels(input: SetupDownloaderInput): Promise<SetupDownloaderChannelsResult> {

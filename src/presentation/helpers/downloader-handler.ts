@@ -33,6 +33,8 @@ const DOWNLOADER_SETUP_GO_PREFIX = 'dl:sg:';
 const DOWNLOADER_MODAL_TRIGGER = 'dl:open';
 const DOWNLOADER_MODAL_SUBMIT = 'dl:m:go';
 const DOWNLOADER_LYRICS_PREFIX = 'dl:l:';
+const DOWNLOADER_LYRICS_BACK_PREFIX = 'dl:b:';
+const DOWNLOADER_LYRICS_COPY_PREFIX = 'dl:c:';
 const DOWNLOADER_LYRICS_MODAL_SUBMIT = 'dl:m:lyrics';
 
 const MODAL_SCOPE_META: Record<
@@ -80,36 +82,78 @@ export function isDownloaderLyricsAction(customId: string): boolean {
   return customId.startsWith(DOWNLOADER_LYRICS_PREFIX);
 }
 
+export function isDownloaderLyricsBackAction(customId: string): boolean {
+  return customId.startsWith(DOWNLOADER_LYRICS_BACK_PREFIX);
+}
+
+export function isDownloaderLyricsCopyAction(customId: string): boolean {
+  return customId.startsWith(DOWNLOADER_LYRICS_COPY_PREFIX);
+}
+
+export function parseDownloaderLyricsCustomId(customId: string): {
+  title: string;
+  artist: string | null;
+} {
+  const prefix = isDownloaderLyricsBackAction(customId)
+    ? DOWNLOADER_LYRICS_BACK_PREFIX
+    : isDownloaderLyricsCopyAction(customId)
+      ? DOWNLOADER_LYRICS_COPY_PREFIX
+      : DOWNLOADER_LYRICS_PREFIX;
+  const [title = '', artist = ''] = customId.slice(prefix.length).split('|');
+  if (!title.trim()) {
+    throw new ValidationError('Data lagu untuk mencari lirik tidak valid.');
+  }
+  return { title: title.trim(), artist: artist.trim() || null };
+}
+
 export function isDownloaderLyricsModalSubmit(customId: string): boolean {
   return customId === DOWNLOADER_LYRICS_MODAL_SUBMIT;
+}
+
+export async function fetchDownloaderLyrics(
+  customId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string | null> {
+  const { title, artist } = parseDownloaderLyricsCustomId(customId);
+  const endpoint = new URL('https://lrclib.net/api/search');
+  endpoint.searchParams.set('track_name', title);
+  if (artist) endpoint.searchParams.set('artist_name', artist);
+  const res = await fetchFn(endpoint.toString(), {
+    headers: { 'User-Agent': 'dcbot/1.0 (https://github.com/Justdhif/discord_bot)' },
+    signal: AbortSignal.timeout(1_900),
+  });
+  if (!res.ok) {
+    throw new Error(`Lyrics lookup failed with status ${res.status}.`);
+  }
+  const items: unknown = await res.json();
+  if (!Array.isArray(items)) {
+    throw new ValidationError('Format data lirik dari sumber tidak valid.');
+  }
+  const lyrics = items.find(
+    (item): item is { plainLyrics?: string | null; syncedLyrics?: string | null } =>
+      typeof item === 'object' &&
+      item !== null &&
+      (typeof item.plainLyrics === 'string' || typeof item.syncedLyrics === 'string'),
+  );
+  return (
+    lyrics?.plainLyrics?.trim() ||
+    lyrics?.syncedLyrics
+      ?.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/g, '')
+      .trim() ||
+    null
+  );
 }
 
 export async function buildDownloaderLyricsModal(
   customId: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<ModalBuilder> {
-  const raw = customId.slice(DOWNLOADER_LYRICS_PREFIX.length).trim();
-  const [track = '', artist = ''] = raw.split('|');
-  let lyricsText = '';
-
-  if (track) {
-    const endpoint = new URL('https://lrclib.net/api/search');
-    endpoint.searchParams.set('track_name', track);
-    if (artist) endpoint.searchParams.set('artist_name', artist);
-    try {
-      const res = await fetchFn(endpoint.toString(), {
-        headers: { 'User-Agent': 'dcbot/1.0 (https://github.com/Justdhif/discord_bot)' },
-        signal: AbortSignal.timeout(1_900),
-      });
-      if (res.ok) {
-        const items = (await res.json()) as Array<{ plainLyrics?: string | null; syncedLyrics?: string | null }>;
-        const first = items.find((item) => item.plainLyrics?.trim() || item.syncedLyrics?.trim());
-        const rawLyrics = first?.plainLyrics?.trim() || first?.syncedLyrics?.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/g, '').trim() || '';
-        lyricsText = rawLyrics;
-      }
-    } catch {
-      lyricsText = '';
-    }
+  const { title: track, artist } = parseDownloaderLyricsCustomId(customId);
+  let lyricsText: string | null = null;
+  try {
+    lyricsText = await fetchDownloaderLyrics(customId, fetchFn);
+  } catch {
+    lyricsText = null;
   }
 
   const labelTitle = artist ? `Lirik — ${artist}` : 'Lirik Lagu';

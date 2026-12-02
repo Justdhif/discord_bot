@@ -10,6 +10,7 @@ import {
   type StringSelectMenuInteraction,
 } from 'discord.js';
 import { resolveGuildAttachmentLimitBytes } from '../../domain/entities/downloader.js';
+import { ValidationError } from '../../domain/errors/domain-error.js';
 import { assertCommandAllowed } from '../../application/validation/command-access.js';
 import type { InviteCache } from '../../infrastructure/discord/invite-cache.js';
 import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js';
@@ -36,15 +37,18 @@ import {
 } from '../helpers/stats-builder-handler.js';
 import {
   applyDownloaderSetupCategorySelection,
-  buildDownloaderLyricsModal,
   buildDownloaderModal,
   DOWNLOADER_PREFIX,
+  fetchDownloaderLyrics,
   handleDownloaderModalSubmit,
   isDownloaderLyricsAction,
+  isDownloaderLyricsBackAction,
+  isDownloaderLyricsCopyAction,
   isDownloaderLyricsModalSubmit,
   isDownloaderModalTrigger,
   isDownloaderSetupApplyAction,
   isDownloaderSetupUpdateAction,
+  parseDownloaderLyricsCustomId,
   parseDownloaderSetupApplyCustomId,
   publishGatewayDownloaderPanel,
 } from '../helpers/downloader-handler.js';
@@ -70,6 +74,11 @@ import {
   formatWelcomeMessage,
   VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
+import {
+  formatDownloaderLyricsCopyMessage,
+  formatDownloaderLyricsMessage,
+  restoreDownloaderMessageSnapshot,
+} from '../formatters/downloader.formatter.js';
 import { formatLevelUpMessage } from '../formatters/progression.formatter.js';
 
 async function sendTextChannelEmbed(
@@ -544,9 +553,62 @@ export function registerEvents(
         return;
       }
 
-      if (interaction.isButton() && isDownloaderLyricsAction(interaction.customId)) {
+      if (
+        interaction.isButton() &&
+        (isDownloaderLyricsAction(interaction.customId) ||
+          isDownloaderLyricsBackAction(interaction.customId) ||
+          isDownloaderLyricsCopyAction(interaction.customId))
+      ) {
         if (!interaction.guild || !interaction.guildId) return;
-        await interaction.showModal(await buildDownloaderLyricsModal(interaction.customId));
+        const { title, artist } = parseDownloaderLyricsCustomId(interaction.customId);
+        if (isDownloaderLyricsCopyAction(interaction.customId)) {
+          const lyrics = await fetchDownloaderLyrics(interaction.customId);
+          await interaction.reply({
+            embeds: [formatDownloaderLyricsCopyMessage(title, lyrics)],
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        if (isDownloaderLyricsBackAction(interaction.customId)) {
+          const snapshot = await useCases.manageDownloader.getMessageSnapshot(
+            interaction.message.id,
+          );
+          if (!snapshot) {
+            throw new ValidationError(
+              'Kartu downloader sudah kedaluwarsa. Jalankan ulang unduhan lagu.',
+            );
+          }
+          const original = restoreDownloaderMessageSnapshot(snapshot);
+          await interaction.update({
+            content: original.content,
+            embeds: original.embeds,
+            components: original.components,
+            attachments: original.attachments,
+          });
+          return;
+        }
+        await useCases.manageDownloader.saveMessageSnapshot(interaction.message.id, {
+          content: interaction.message.content || null,
+          embeds: interaction.message.embeds.map((embed) => embed.toJSON()),
+          components: interaction.message.components.map((component) => component.toJSON()),
+          attachments: [...interaction.message.attachments.values()].map((attachment) => ({
+            id: attachment.id,
+            filename: attachment.name,
+            description: attachment.description,
+          })),
+        });
+        const lyrics = await fetchDownloaderLyrics(interaction.customId);
+        const view = formatDownloaderLyricsMessage(title, artist, lyrics);
+        await interaction.update({
+          content: interaction.message.content || null,
+          embeds: view.embeds,
+          components: view.components,
+          attachments: [...interaction.message.attachments.values()].map((attachment) => ({
+            id: attachment.id,
+            filename: attachment.name,
+            description: attachment.description,
+          })),
+        });
         return;
       }
 

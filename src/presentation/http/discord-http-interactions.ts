@@ -88,11 +88,16 @@ import {
   applyDownloaderSetupCategorySelection,
   buildDownloaderModal,
   DOWNLOADER_PREFIX,
+  fetchDownloaderLyrics,
   handleDownloaderModalSubmit,
+  isDownloaderLyricsAction,
+  isDownloaderLyricsBackAction,
+  isDownloaderLyricsCopyAction,
   isDownloaderLyricsModalSubmit,
   isDownloaderModalTrigger,
   isDownloaderSetupApplyAction,
   isDownloaderSetupUpdateAction,
+  parseDownloaderLyricsCustomId,
   parseDownloaderSetupApplyCustomId,
 } from '../helpers/downloader-handler.js';
 import {
@@ -111,10 +116,17 @@ import {
   resolveMemberRoleVisuals,
   type RoleVisualSource,
 } from '../theme/bot-theme.js';
+import {
+  formatDownloaderLyricsCopyMessage,
+  formatDownloaderLyricsMessage,
+  restoreDownloaderMessageSnapshot,
+} from '../formatters/downloader.formatter.js';
 
 export interface HttpInteractionPayload {
   embeds: Array<ReturnType<EmbedBuilder['toJSON']>>;
+  content?: string | null;
   components?: unknown[];
+  attachments?: Array<{ id: string; filename: string; description?: string | null }>;
   files?: Array<{ name: string; data: Uint8Array; contentType?: string }>;
   flags?: number;
 }
@@ -443,6 +455,8 @@ export function resolveInitialHttpAck(interaction: APIInteraction): {
     (isStatsUpdateAction(interaction.data?.custom_id ?? '') ||
       isTempVoiceSetupUpdateAction(interaction.data?.custom_id ?? '') ||
       isDownloaderSetupUpdateAction(interaction.data?.custom_id ?? '') ||
+    isDownloaderLyricsAction(interaction.data?.custom_id ?? '') ||
+    isDownloaderLyricsBackAction(interaction.data?.custom_id ?? '') ||
       isManageAsyncUpdateComponent(interaction.data?.custom_id ?? ''))
   ) {
     return { type: InteractionResponseType.DeferredMessageUpdate };
@@ -1026,6 +1040,61 @@ async function handleComponentInteraction(
   }
 
   const customId = interaction.data.custom_id;
+  if (
+    isDownloaderLyricsAction(customId) ||
+    isDownloaderLyricsBackAction(customId) ||
+    isDownloaderLyricsCopyAction(customId)
+  ) {
+    const { title, artist } = parseDownloaderLyricsCustomId(customId);
+    if (isDownloaderLyricsCopyAction(customId)) {
+      const lyrics = await fetchDownloaderLyrics(customId);
+      return {
+        embeds: [formatDownloaderLyricsCopyMessage(title, lyrics).toJSON()],
+      };
+    }
+
+    if (isDownloaderLyricsBackAction(customId)) {
+      const snapshot = await runtime.useCases.manageDownloader.getMessageSnapshot(
+        interaction.message.id,
+      );
+      if (!snapshot) {
+        throw new ValidationError('Kartu downloader sudah kedaluwarsa. Jalankan ulang unduhan lagu.');
+      }
+      const original = restoreDownloaderMessageSnapshot(snapshot);
+      return {
+        content: original.content,
+        embeds: original.embeds.map((embed) => embed.toJSON()),
+        components: original.components.map((component) => component.toJSON()),
+        attachments: original.attachments,
+      };
+    }
+
+    await runtime.useCases.manageDownloader.saveMessageSnapshot(interaction.message.id, {
+      content: interaction.message.content || null,
+      embeds: interaction.message.embeds,
+      components: interaction.message.components ?? [],
+      attachments:
+        interaction.message.attachments?.map((attachment) => ({
+          id: attachment.id,
+          filename: attachment.filename,
+          description: attachment.description,
+        })) ?? [],
+    });
+    const lyrics = await fetchDownloaderLyrics(customId);
+    const view = formatDownloaderLyricsMessage(title, artist, lyrics);
+    return {
+      content: interaction.message.content || null,
+      embeds: view.embeds.map((embed) => embed.toJSON()),
+      components: view.components.map((component) => component.toJSON()),
+      attachments:
+        interaction.message.attachments?.map((attachment) => ({
+          id: attachment.id,
+          filename: attachment.filename,
+          description: attachment.description,
+        })) ?? [],
+    };
+  }
+
   if (customId.startsWith(MGMT_PREFIX)) {
     const memberPerms = interaction.member?.permissions
       ? BigInt(interaction.member.permissions)
@@ -1377,8 +1446,10 @@ export async function patchInteractionOriginalMessage(
   payload: HttpInteractionPayload,
 ): Promise<void> {
   const body = {
+    content: payload.content,
     embeds: payload.embeds,
     components: payload.components ?? [],
+    attachments: payload.attachments,
     flags: payload.flags,
   };
   const files = payload.files?.map((file) => ({

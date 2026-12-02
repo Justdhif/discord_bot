@@ -1,5 +1,8 @@
 import type { Pool } from 'pg';
-import type { DownloaderConfig } from '../../domain/entities/downloader.js';
+import type {
+  DownloaderConfig,
+  DownloaderMessageSnapshot,
+} from '../../domain/entities/downloader.js';
 import type { DownloaderRepository } from '../../domain/repositories/downloader.repository.js';
 
 interface DownloaderConfigRow {
@@ -10,6 +13,10 @@ interface DownloaderConfigRow {
   spotify_channel_id: string | null;
   tiktok_channel_id: string | null;
   instagram_channel_id: string | null;
+}
+
+interface DownloaderMessageSnapshotRow {
+  snapshot_json: DownloaderMessageSnapshot;
 }
 
 export class PgDownloaderRepository implements DownloaderRepository {
@@ -64,5 +71,36 @@ export class PgDownloaderRepository implements DownloaderRepository {
         config.instagramChannelId ?? null,
       ],
     );
+  }
+
+  async saveMessageSnapshot(
+    messageId: string,
+    snapshot: DownloaderMessageSnapshot,
+  ): Promise<void> {
+    await this.pool.query(
+      'DELETE FROM downloader_message_snapshots WHERE expires_at <= NOW()',
+    );
+    await this.pool.query(
+      `
+        INSERT INTO downloader_message_snapshots (message_id, snapshot_json, expires_at)
+        VALUES ($1, $2, NOW() + INTERVAL '1 day')
+        ON CONFLICT (message_id) DO UPDATE SET
+          snapshot_json = EXCLUDED.snapshot_json,
+          expires_at = EXCLUDED.expires_at
+      `,
+      [messageId, JSON.stringify(snapshot)],
+    );
+  }
+
+  async getMessageSnapshot(messageId: string): Promise<DownloaderMessageSnapshot | null> {
+    const { rows } = await this.pool.query<DownloaderMessageSnapshotRow>(
+      `
+        SELECT snapshot_json
+        FROM downloader_message_snapshots
+        WHERE message_id = $1 AND expires_at > NOW()
+      `,
+      [messageId],
+    );
+    return rows[0]?.snapshot_json ?? null;
   }
 }

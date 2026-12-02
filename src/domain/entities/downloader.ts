@@ -22,6 +22,17 @@ export interface DownloaderConfig {
   instagramChannelId?: string | null;
 }
 
+export interface DownloaderMessageSnapshot {
+  content: string | null;
+  embeds: unknown[];
+  components: unknown[];
+  attachments: Array<{
+    id: string;
+    filename: string;
+    description?: string | null;
+  }>;
+}
+
 export interface DownloaderLinkItem {
   url: string;
   type: string;
