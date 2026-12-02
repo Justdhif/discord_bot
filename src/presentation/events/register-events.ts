@@ -9,6 +9,7 @@ import {
   MessageFlags,
   type StringSelectMenuInteraction,
 } from 'discord.js';
+import { resolveGuildAttachmentLimitBytes } from '../../domain/entities/downloader.js';
 import { assertCommandAllowed } from '../../application/validation/command-access.js';
 import type { InviteCache } from '../../infrastructure/discord/invite-cache.js';
 import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js';
@@ -565,12 +566,17 @@ export function registerEvents(
           customId: interaction.customId,
           data: extractModalData(interaction),
           visuals,
+          maxAttachmentBytes: resolveGuildAttachmentLimitBytes(interaction.guild.premiumTier),
           useCases,
         });
         await interaction.editReply({
           embeds: result.embeds,
           components: result.components,
-          files: result.files.map((file) => new AttachmentBuilder(Buffer.from(file.data), { name: file.name })),
+          files: result.files.map((file) =>
+            new AttachmentBuilder(Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data), {
+              name: file.name,
+            }),
+          ),
         });
         return;
       }

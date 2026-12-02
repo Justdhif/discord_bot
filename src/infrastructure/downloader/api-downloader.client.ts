@@ -1,14 +1,13 @@
-import type {
-  DownloadedMediaResult,
-  DownloaderAuthorProfile,
-  DownloaderLinkItem,
-  DownloaderPlatform,
-  DownloaderStats,
+import {
+  DEFAULT_DISCORD_ATTACHMENT_BYTES,
+  type DownloadedMediaResult,
+  type DownloaderAuthorProfile,
+  type DownloaderLinkItem,
+  type DownloaderPlatform,
+  type DownloaderStats,
 } from '../../domain/entities/downloader.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { DownloaderClient } from '../../domain/services/downloader-client.js';
-
-const MAX_DISCORD_MEDIA_BYTES = Math.floor(9.5 * 1024 * 1024);
 
 interface ApiLyricsPayload {
   plainLyrics?: string;
@@ -125,6 +124,7 @@ export class ApiDownloaderClient implements DownloaderClient {
   async extractAndFetch(
     platform: DownloaderPlatform,
     canonicalUrl: string,
+    maxBytes = DEFAULT_DISCORD_ATTACHMENT_BYTES,
   ): Promise<DownloadedMediaResult> {
     const isPlayEndpoint = platform === 'spotify' || platform === 'youtube' || platform === 'query';
     const endpoint = isPlayEndpoint
@@ -171,6 +171,7 @@ export class ApiDownloaderClient implements DownloaderClient {
       raw.audio?.type || mediaTarget.type,
       platform,
       fileLabel,
+      maxBytes,
     );
 
     if (!attachedFile && raw.audio?.streamPath && !downloads.some((d) => d.url.length <= 512)) {
@@ -246,12 +247,48 @@ export class ApiDownloaderClient implements DownloaderClient {
     itemType: string,
     platform: DownloaderPlatform,
     fileLabel: string,
+    maxBytes: number,
   ): Promise<{ name: string; data: Uint8Array; contentType: string } | null> {
     for (const mediaUrl of [...new Set(urls)]) {
-      const downloaded = await this.tryDownloadMediaBytes(mediaUrl, itemType, platform, fileLabel);
+      const downloaded = await this.tryDownloadMediaBytes(
+        mediaUrl,
+        itemType,
+        platform,
+        fileLabel,
+        maxBytes,
+      );
       if (downloaded) return downloaded;
     }
     return null;
+  }
+
+  private async readStreamWithinLimit(
+    body: ReadableStream<Uint8Array>,
+    maxBytes: number,
+  ): Promise<Buffer | null> {
+    const reader = body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        chunks.push(value);
+      }
+      if (totalBytes === 0) return null;
+      return Buffer.concat(chunks, totalBytes);
+    } catch {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
   }
 
   private async tryDownloadMediaBytes(
@@ -259,6 +296,7 @@ export class ApiDownloaderClient implements DownloaderClient {
     itemType: string,
     platform: DownloaderPlatform,
     fileLabel: string,
+    maxBytes: number,
   ): Promise<{ name: string; data: Uint8Array; contentType: string } | null> {
     if (!/^https?:\/\//i.test(mediaUrl)) return null;
 
@@ -270,7 +308,7 @@ export class ApiDownloaderClient implements DownloaderClient {
     try {
       const res = await this.fetchFn(mediaUrl, {
         headers,
-        signal: AbortSignal.timeout(10_000),
+        signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok) return null;
 
@@ -278,14 +316,14 @@ export class ApiDownloaderClient implements DownloaderClient {
       if (/text\/html|application\/json/i.test(contentType)) return null;
 
       const declaredLength = Number(res.headers.get('content-length') ?? '0');
-      if (Number.isFinite(declaredLength) && declaredLength > MAX_DISCORD_MEDIA_BYTES) {
+      if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+        await res.body?.cancel().catch(() => undefined);
         return null;
       }
 
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.byteLength === 0 || bytes.byteLength > MAX_DISCORD_MEDIA_BYTES) {
-        return null;
-      }
+      if (!res.body) return null;
+      const bytes = await this.readStreamWithinLimit(res.body, maxBytes);
+      if (!bytes) return null;
 
       const ext = inferExtension(contentType, itemType, platform);
       return {

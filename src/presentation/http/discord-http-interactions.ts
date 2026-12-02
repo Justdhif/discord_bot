@@ -20,7 +20,10 @@ import {
   type CommandAccessPolicy,
 } from '../../application/validation/command-access.js';
 import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats-metrics.js';
-import type { DownloaderChannelScope } from '../../domain/entities/downloader.js';
+import {
+  type DownloaderChannelScope,
+  resolveGuildAttachmentLimitBytes,
+} from '../../domain/entities/downloader.js';
 import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import {
@@ -528,13 +531,13 @@ export interface HttpInteractionRuntime {
 async function fetchGuildSummary(
   rest: REST,
   guildId: string,
-): Promise<{ name: string; iconUrl: string | null }> {
+): Promise<{ name: string; iconUrl: string | null; premiumTier: number }> {
   const guild = (await rest.get(Routes.guild(guildId)).catch(() => null)) as APIGuild | null;
-  if (!guild) return { name: 'Server', iconUrl: null };
+  if (!guild) return { name: 'Server', iconUrl: null, premiumTier: 0 };
   const iconUrl = guild.icon
     ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.${guild.icon.startsWith('a_') ? 'gif' : 'png'}?size=256`
     : null;
-  return { name: guild.name, iconUrl };
+  return { name: guild.name, iconUrl, premiumTier: guild.premium_tier ?? 0 };
 }
 
 async function fetchHttpPublicVisuals(
@@ -971,16 +974,17 @@ async function handleChatCommand(
       scope === 'tiktok' || scope === 'instagram'
         ? options.getRequiredString('url')
         : (options.getString('query') ?? options.getRequiredString('url'));
-    const [guildInfo, result] = await Promise.all([
-      fetchGuildSummary(rest, guildId),
+    const guildInfo = await fetchGuildSummary(rest, guildId);
+    const [result, visuals] = await Promise.all([
       useCases.manageDownloader.download({
         guildId,
         channelId: interaction.channel_id ?? null,
         url,
         scope,
+        maxAttachmentBytes: resolveGuildAttachmentLimitBytes(guildInfo.premiumTier),
       }),
+      fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
     const formatted = formatDownloadedMediaMessage(result, visuals);
     return {
       embeds: formatted.embeds.map((e) => e.toJSON()),
@@ -1301,6 +1305,7 @@ export async function executeHttpInteraction(
           customId: modal.data.custom_id,
           data: extractModalData(modal),
           visuals,
+          maxAttachmentBytes: resolveGuildAttachmentLimitBytes(guildInfo.premiumTier),
           useCases: runtime.useCases,
         });
         return {
@@ -1359,22 +1364,41 @@ export async function executeHttpInteraction(
   }
 }
 
+function isDiscordPayloadTooLarge(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { status?: unknown; code?: unknown };
+  return err.status === 413 || err.code === 40005;
+}
+
 export async function patchInteractionOriginalMessage(
   rest: REST,
   applicationId: string,
   interactionToken: string,
   payload: HttpInteractionPayload,
 ): Promise<void> {
-  await rest.patch(Routes.webhookMessage(applicationId, interactionToken, '@original'), {
-    body: {
-      embeds: payload.embeds,
-      components: payload.components ?? [],
-      flags: payload.flags,
-    },
-    files: payload.files?.map((file) => ({
-      name: file.name,
-      data: Buffer.from(file.data),
-      contentType: file.contentType,
-    })),
-  });
+  const body = {
+    embeds: payload.embeds,
+    components: payload.components ?? [],
+    flags: payload.flags,
+  };
+  const files = payload.files?.map((file) => ({
+    name: file.name,
+    data: Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data),
+    contentType: file.contentType,
+  }));
+
+  try {
+    await rest.patch(Routes.webhookMessage(applicationId, interactionToken, '@original'), {
+      body,
+      files,
+    });
+  } catch (error) {
+    if (files && files.length > 0 && isDiscordPayloadTooLarge(error)) {
+      await rest.patch(Routes.webhookMessage(applicationId, interactionToken, '@original'), {
+        body,
+      });
+      return;
+    }
+    throw error;
+  }
 }

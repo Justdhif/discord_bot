@@ -251,8 +251,8 @@ export function formatDownloadedMediaMessage(
       '',
       subtext(
         validDownloads.length > 0
-          ? 'File melebihi 9.5 MB atau host sumber terlalu lambat — silakan unduh lewat tombol di bawah.'
-          : 'File melebihi 9.5 MB dan tautan unduh langsung terlalu panjang untuk tombol Discord.',
+          ? 'File melebihi batas upload Discord / Netlify atau host sumber terlalu lambat — silakan unduh lewat tombol di bawah.'
+          : 'File melebihi batas upload Discord / Netlify dan tautan unduh langsung terlalu panjang untuk tombol Discord.',
       ),
     );
   }

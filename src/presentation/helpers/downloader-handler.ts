@@ -257,6 +257,7 @@ export async function handleDownloaderModalSubmit(params: {
   customId: string;
   data: ExtractedModalData;
   visuals?: PublicEmbedVisuals;
+  maxAttachmentBytes?: number;
   useCases: AppUseCases;
 }): Promise<{
   embeds: EmbedBuilder[];
@@ -275,6 +276,7 @@ export async function handleDownloaderModalSubmit(params: {
     channelId: params.channelId,
     url,
     scope,
+    maxAttachmentBytes: params.maxAttachmentBytes,
   });
   return formatDownloadedMediaMessage(result, params.visuals);
 }

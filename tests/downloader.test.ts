@@ -10,7 +10,12 @@ import {
 } from 'discord.js';
 import { ManageDownloaderUseCase } from '../src/application/use-cases/manage-downloader.use-case.js';
 import { parseDownloaderUrl } from '../src/application/validation/downloader-url.js';
-import type { DownloaderConfig } from '../src/domain/entities/downloader.js';
+import {
+  DEFAULT_DISCORD_ATTACHMENT_BYTES,
+  type DownloaderConfig,
+  NETLIFY_STREAM_ATTACHMENT_BYTES,
+  resolveGuildAttachmentLimitBytes,
+} from '../src/domain/entities/downloader.js';
 import { ValidationError } from '../src/domain/errors/domain-error.js';
 import type { DownloaderRepository } from '../src/domain/repositories/downloader.repository.js';
 import type {
@@ -27,6 +32,7 @@ import {
 import {
   executeHttpInteraction,
   isEphemeralHttpInteraction,
+  patchInteractionOriginalMessage,
   resolveInitialHttpAck,
   tryExecuteFastHttpInteraction,
 } from '../src/presentation/http/discord-http-interactions.js';
@@ -419,7 +425,7 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     assert.ok(!dlRes.embeds[0]?.description?.includes('I wanna go home'));
     assert.equal(dlRes.files?.length, 1);
     assert.equal(dlRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');
-    assert.deepEqual(dlRes.files?.[0]?.data, fakeMp3);
+    assert.deepEqual(Buffer.from(dlRes.files?.[0]?.data ?? []), Buffer.from(fakeMp3));
     const dlButtons = (dlRes.components?.[0] as { components?: Array<{ custom_id?: string; label?: string }> } | undefined)?.components ?? [];
     assert.equal(dlButtons.length, 2);
     assert.equal(dlButtons[1]?.custom_id, 'dl:l:homesick|wave to earth');
@@ -508,7 +514,7 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     assert.ok(ttRes.embeds[0]?.description?.includes('❤️ `18.4K`'));
     assert.ok(ttRes.embeds[0]?.description?.includes('live acoustic clip #indie'));
     assert.equal(ttRes.files?.[0]?.name, 'wave-to-earth-late-night-acoustic-session.mp4');
-    assert.deepEqual(ttRes.files?.[0]?.data, fakeMp4);
+    assert.deepEqual(Buffer.from(ttRes.files?.[0]?.data ?? []), Buffer.from(fakeMp4));
 
     const instagramInTiktok = {
       ...wrongChannelDownload,
@@ -523,5 +529,73 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     } as unknown as APIInteraction;
     const igWrongRes = await executeHttpInteraction(instagramInTiktok, { rest, useCases });
     assert.equal(igWrongRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
+  });
+
+  it('streams audio within guild boost & Netlify limits, aborts oversized chunked streams, and falls back on Discord 413', async () => {
+    assert.equal(resolveGuildAttachmentLimitBytes(0), DEFAULT_DISCORD_ATTACHMENT_BYTES);
+    assert.equal(resolveGuildAttachmentLimitBytes(2), NETLIFY_STREAM_ATTACHMENT_BYTES);
+
+    let streamCanceled = false;
+    const chunkedClient = new ApiDownloaderClient({
+      baseUrl: 'https://api-downloader.netlify.app',
+      fetchFn: async (input) => {
+        const u = typeof input === 'string' ? input : input.toString();
+        if (u.includes('/api/play?')) {
+          return Response.json({
+            success: true,
+            provider: 'spotidown',
+            data: {
+              title: 'Chunked Song',
+              artist: 'Artist',
+              type: 'audio',
+              audio: {
+                url: 'https://cdn.example.com/chunked.mp3',
+                streamPath: '/api/audio/stream?q=chunked',
+                type: 'audio',
+                quality: '320kbps',
+              },
+            },
+          });
+        }
+        const oversizedStream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            controller.enqueue(new Uint8Array(64 * 1024));
+          },
+          cancel() {
+            streamCanceled = true;
+          },
+        });
+        return new Response(oversizedStream, {
+          status: 200,
+          headers: { 'content-type': 'audio/mpeg' },
+        });
+      },
+    });
+
+    const aborted = await chunkedClient.extractAndFetch(
+      'spotify',
+      'https://open.spotify.com/track/2FZIabCRMEWAYfN69Ijn1U',
+      128 * 1024,
+    );
+    assert.equal(streamCanceled, true);
+    assert.equal(aborted.attachedFile, null);
+
+    let patchCalls = 0;
+    const mockRest = {
+      async patch(_route: string, opts: { files?: unknown[] }) {
+        patchCalls += 1;
+        if (opts.files && opts.files.length > 0) {
+          throw Object.assign(new Error('Request entity too large'), { status: 413, code: 40005 });
+        }
+        return {};
+      },
+    } as unknown as REST;
+
+    await patchInteractionOriginalMessage(mockRest, 'app-1', 'tok-1', {
+      embeds: [],
+      components: [],
+      files: [{ name: 'test.mp3', data: new Uint8Array([1, 2, 3]), contentType: 'audio/mpeg' }],
+    });
+    assert.equal(patchCalls, 2);
   });
 });

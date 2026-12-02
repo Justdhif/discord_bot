@@ -5,7 +5,10 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
-import type { DownloaderChannelScope } from '../../domain/entities/downloader.js';
+import {
+  type DownloaderChannelScope,
+  resolveGuildAttachmentLimitBytes,
+} from '../../domain/entities/downloader.js';
 import { formatServerStatsEmbed } from '../formatters/admin.formatter.js';
 import { formatDownloadedMediaMessage } from '../formatters/downloader.formatter.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
@@ -58,6 +61,7 @@ async function executeDownloaderCommand(
       channelId: interaction.channelId,
       url,
       scope,
+      maxAttachmentBytes: resolveGuildAttachmentLimitBytes(interaction.guild?.premiumTier),
     }),
     buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
   ]);
@@ -65,7 +69,11 @@ async function executeDownloaderCommand(
   await interaction.editReply({
     embeds: formatted.embeds,
     components: formatted.components,
-    files: formatted.files.map((file) => new AttachmentBuilder(Buffer.from(file.data), { name: file.name })),
+    files: formatted.files.map((file) =>
+      new AttachmentBuilder(Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data), {
+        name: file.name,
+      }),
+    ),
   });
 }
 

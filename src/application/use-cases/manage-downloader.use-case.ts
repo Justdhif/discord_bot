@@ -191,8 +191,13 @@ export class ManageDownloaderUseCase {
     channelId: string | null;
     url: string;
     scope?: DownloaderChannelScope;
+    maxAttachmentBytes?: number;
   }): Promise<DownloadedMediaResult> {
     const validated = await this.validateInput(params);
-    return this.client.extractAndFetch(validated.platform, validated.canonicalUrl);
+    return this.client.extractAndFetch(
+      validated.platform,
+      validated.canonicalUrl,
+      params.maxAttachmentBytes,
+    );
   }
 }

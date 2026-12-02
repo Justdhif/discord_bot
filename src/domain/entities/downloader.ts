@@ -1,5 +1,15 @@
 export type DownloaderPlatform = 'spotify' | 'youtube' | 'tiktok' | 'instagram' | 'query';
 
+export const DEFAULT_DISCORD_ATTACHMENT_BYTES = 10 * 1024 * 1024 - 128 * 1024;
+export const NETLIFY_STREAM_ATTACHMENT_BYTES = 20 * 1024 * 1024 - 128 * 1024;
+
+export function resolveGuildAttachmentLimitBytes(premiumTier?: number | null): number {
+  if (typeof premiumTier === 'number' && premiumTier >= 2) {
+    return NETLIFY_STREAM_ATTACHMENT_BYTES;
+  }
+  return DEFAULT_DISCORD_ATTACHMENT_BYTES;
+}
+
 export type DownloaderChannelScope = 'spotify' | 'tiktok' | 'instagram';
 
 export interface DownloaderConfig {
