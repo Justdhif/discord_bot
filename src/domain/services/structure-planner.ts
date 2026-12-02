@@ -1,6 +1,7 @@
 export interface GuildContextItem {
   id: string;
   name: string;
+  position?: number;
 }
 
 export interface GuildCategoryContextItem extends GuildContextItem {
@@ -25,6 +26,8 @@ export interface PlannedPermissionOverwrite {
   deny: string[];
 }
 
+export type RolePositionPlacement = 'top' | 'bottom' | null;
+
 export interface PlannedRole {
   name: string;
   emoji?: string | null;
@@ -32,6 +35,7 @@ export interface PlannedRole {
   colorHex: string | null;
   hoist: boolean;
   mentionable: boolean;
+  positionPlacement?: RolePositionPlacement;
   reasoning: string;
 }
 

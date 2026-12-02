@@ -327,6 +327,10 @@ function formatSingleRoleEmbed(
     `${GLYPHS.branch} **Permissions:** ${permsSummary}`,
   ];
 
+  if (typeof result.position === 'number') {
+    lines.push(`${GLYPHS.branch} **Posisi:** \`#${result.position}\``);
+  }
+
   if (reasoning) {
     lines.push(`${GLYPHS.branch} **AI Note:** ${reasoning}`);
   }

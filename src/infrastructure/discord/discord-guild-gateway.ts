@@ -417,6 +417,20 @@ export class DiscordGuildGateway implements DiscordGateway {
     }
   }
 
+  private resolveRolePositionTarget(
+    botHighestPosition: number,
+    placement: CreateRoleInput['position'],
+  ): number | null {
+    if (placement === undefined || placement === null) return null;
+    const maxAllowed = Math.max(1, botHighestPosition - 1);
+    if (placement === 'top') return maxAllowed;
+    if (placement === 'bottom') return 1;
+    if (typeof placement === 'number' && Number.isFinite(placement)) {
+      return Math.min(Math.max(1, Math.floor(placement)), maxAllowed);
+    }
+    return null;
+  }
+
   async createRole(input: CreateRoleInput): Promise<CreatedRoleResult> {
     const guild = await this.fetchGuild(input.guildId);
     const botMember = await this.fetchBotMember(guild);
@@ -435,11 +449,18 @@ export class DiscordGuildGateway implements DiscordGateway {
         mentionable: input.mentionable,
       });
 
+      const targetPos = this.resolveRolePositionTarget(
+        botMember.roles.highest.position,
+        input.position,
+      );
+      const positioned = targetPos !== null ? await created.setPosition(targetPos) : created;
+
       return {
-        roleId: created.id,
-        name: created.name,
+        roleId: positioned.id,
+        name: positioned.name,
         permissions: input.permissions,
         colorHex: input.colorHex,
+        position: positioned.position,
       };
     } catch (error) {
       if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
@@ -468,11 +489,18 @@ export class DiscordGuildGateway implements DiscordGateway {
         mentionable: input.mentionable,
       });
 
+      const targetPos = this.resolveRolePositionTarget(
+        botMember.roles.highest.position,
+        input.position,
+      );
+      const positioned = targetPos !== null ? await updated.setPosition(targetPos) : updated;
+
       return {
-        roleId: updated.id,
-        name: updated.name,
-        permissions: input.permissions ?? updated.permissions.toArray(),
-        colorHex: updated.color === 0 ? null : updated.color,
+        roleId: positioned.id,
+        name: positioned.name,
+        permissions: input.permissions ?? positioned.permissions.toArray(),
+        colorHex: positioned.color === 0 ? null : positioned.color,
+        position: positioned.position,
       };
     } catch (error) {
       if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
@@ -742,7 +770,7 @@ export class DiscordGuildGateway implements DiscordGateway {
       .filter((r) => !r.managed)
       .sort((a, b) => b.position - a.position)
       .first(40)
-      .map((r) => ({ id: r.id, name: r.name }));
+      .map((r) => ({ id: r.id, name: r.name, position: r.position }));
 
     const categories = guild.channels.cache
       .filter((c) => c.type === ChannelType.GuildCategory)

@@ -535,8 +535,8 @@ function buildRoleModal(mode: 'c' | 'e'): ModalBuilder {
       id: 'deskripsi',
       label: 'Deskripsi AI (opsional)',
       placeholder: isEdit
-        ? 'Contoh: ubah warna jadi biru langit & tambah ManageMessages'
-        : 'Contoh: buat role VIP warna ungu dengan hoist aktif',
+        ? 'Contoh: taro role ini di atas semua role atau ubah warna jadi biru langit'
+        : 'Contoh: buat 5 role color catalog pastel, permission biasa, taro di atas semua role',
       paragraph: true,
       maxLength: 2000,
     }),

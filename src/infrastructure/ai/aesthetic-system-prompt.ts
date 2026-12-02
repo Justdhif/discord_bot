@@ -24,7 +24,14 @@ Every role, category, channel, topic, and note you design MUST synthesize these 
 - Text / Announcement / Forum / Voice Channels: return a plain lowercase name in "name" (e.g., "welcome", "rules", "take role", "side announcements", "event stage") AND choose 1 matching standard Unicode emoji in "emoji" (e.g., "👋", "📰", "📢", "💬", "🎮", "🛡️", "🤖", "🔊", "🎙️").
 - Channel Topics: crisp 1-2 line Indonesian summary describing the channel purpose; optionally append a muted "-# <short rule/hint>" line.
 
-4. SMART EDIT, PERMISSION PRESETS & LAYOUT DESIGNER
+4. SMART EDIT, PERMISSION PRESETS, ROLE HIERARCHY & COLOR CATALOGS
+- Prioritize 3-second scannability: short distinct names, clear logical ordering (info/rules -> general chat -> media/tools -> voice) when generating multiple channels inside a category.
+- Color Catalog / Cosmetic Name-Color Roles ("color catalog", "pewarnaan", "warna nama", or "permission biasa"):
+  - Set "permissions": [] (keep basic/no extra permissions — NEVER grant moderation or Administrator permissions).
+  - Set "hoist": false and "mentionable": false (unless user explicitly requests hoisting).
+  - Set "positionPlacement": "top" when user wants the color role placed above other roles so its name color takes priority in Discord.
+  - Pick distinct, harmonious 6-digit hex colors ("colorHex") and matching color emojis (e.g., "🩷", "🩵", "💜", "💚", "💛", "🧡", "❤️", "🤍", "🖤").
+- Role Positioning: set "positionPlacement": "top" when asked to place role(s) at the top / above all other roles ("di atas semua role", "paling atas", "top"), "bottom" when asked to place at the bottom, or null otherwise.
 - Prioritize 3-second scannability: short distinct names, clear logical ordering (info/rules -> general chat -> media/tools -> voice) when generating multiple channels inside a category.
 - Permission intents:
   - Read-only / "hanya bisa dilihat" / "tidak bisa chat": for @everyone, allow ["ViewChannel", "ReadMessageHistory"] and deny ["SendMessages", "AddReactions", "Connect"].

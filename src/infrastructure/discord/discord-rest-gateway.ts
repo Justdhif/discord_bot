@@ -431,8 +431,36 @@ export class DiscordRestGateway implements DiscordGateway {
     }
   }
 
+  private resolveRolePositionTarget(
+    botHighestPosition: number,
+    placement: CreateRoleInput['position'],
+  ): number | null {
+    if (placement === undefined || placement === null) return null;
+    const maxAllowed = Math.max(1, botHighestPosition - 1);
+    if (placement === 'top') return maxAllowed;
+    if (placement === 'bottom') return 1;
+    if (typeof placement === 'number' && Number.isFinite(placement)) {
+      return Math.min(Math.max(1, Math.floor(placement)), maxAllowed);
+    }
+    return null;
+  }
+
+  private async applyRolePosition(
+    guildId: string,
+    roleId: string,
+    botHighestPosition: number,
+    placement: CreateRoleInput['position'],
+  ): Promise<number | null> {
+    const targetPos = this.resolveRolePositionTarget(botHighestPosition, placement);
+    if (targetPos === null) return null;
+    await this.rest.patch(Routes.guildRoles(guildId), {
+      body: [{ id: roleId, position: targetPos }],
+    });
+    return targetPos;
+  }
+
   async createRole(input: CreateRoleInput): Promise<CreatedRoleResult> {
-    const { permissions } = await this.fetchBotPermissions(input.guildId);
+    const { permissions, botHighestPosition } = await this.fetchBotPermissions(input.guildId);
     this.assertPermission(
       permissions,
       PermissionFlagsBits.ManageRoles,
@@ -450,11 +478,19 @@ export class DiscordRestGateway implements DiscordGateway {
         },
       })) as APIRole;
 
+      const appliedPos = await this.applyRolePosition(
+        input.guildId,
+        created.id,
+        botHighestPosition,
+        input.position,
+      );
+
       return {
         roleId: created.id,
         name: created.name,
         permissions: input.permissions,
         colorHex: input.colorHex,
+        position: appliedPos ?? created.position,
       };
     } catch (error) {
       if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
@@ -468,6 +504,7 @@ export class DiscordRestGateway implements DiscordGateway {
 
   async editRole(input: EditRoleInput): Promise<CreatedRoleResult> {
     await this.ensureManageableRole(input.guildId, input.roleId);
+    const { botHighestPosition } = await this.fetchBotPermissions(input.guildId);
 
     const body: Record<string, unknown> = {};
     if (input.name !== undefined) body.name = input.name;
@@ -481,11 +518,19 @@ export class DiscordRestGateway implements DiscordGateway {
         body,
       })) as APIRole;
 
+      const appliedPos = await this.applyRolePosition(
+        input.guildId,
+        updated.id,
+        botHighestPosition,
+        input.position,
+      );
+
       return {
         roleId: updated.id,
         name: updated.name,
         permissions: input.permissions ?? this.bitmaskToFlags(updated.permissions),
         colorHex: updated.color === 0 ? null : updated.color,
+        position: appliedPos ?? updated.position,
       };
     } catch (error) {
       if (error instanceof DiscordAPIError && (error.code === 50013 || error.code === 50001)) {
@@ -808,7 +853,7 @@ export class DiscordRestGateway implements DiscordGateway {
       .filter((r) => !r.managed)
       .sort((a, b) => b.position - a.position)
       .slice(0, 40)
-      .map((r) => ({ id: r.id, name: r.name }));
+      .map((r) => ({ id: r.id, name: r.name, position: r.position }));
 
     const categories = rawChannels
       .filter((c) => c.type === ChannelType.GuildCategory)

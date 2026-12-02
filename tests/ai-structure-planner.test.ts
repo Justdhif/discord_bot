@@ -910,4 +910,74 @@ describe('AI structure planner and prompt use cases', () => {
     assert.deepEqual(calls.deletedChannels, ['cat-1', 'ch-10']);
     assert.deepEqual(calls.deletedRoles, ['role-5']);
   });
+
+  it('places color catalog roles at top with plain permissions and supports AI role reordering', async () => {
+    const calls: {
+      roles: CreateRoleInput[];
+      channels: CreateChannelInput[];
+      editedRoles: EditRoleInput[];
+    } = { roles: [], channels: [], editedRoles: [] };
+    const gateway = createStubGateway(calls);
+    const planner: StructurePlanner = {
+      async planRoles() {
+        return [
+          {
+            name: 'pastel pink',
+            emoji: '🩷',
+            permissions: ['ManageMessages'],
+            colorHex: '#F472B6',
+            hoist: false,
+            mentionable: false,
+            positionPlacement: 'top',
+            reasoning: 'Role warna pastel pink ditaruh di atas agar warna nama aktif.',
+          },
+          {
+            name: 'sky blue',
+            emoji: '🩵',
+            permissions: [],
+            colorHex: '#38BDF8',
+            hoist: false,
+            mentionable: false,
+            positionPlacement: 'top',
+            reasoning: 'Role warna biru langit ditaruh di atas dengan permission standar.',
+          },
+        ];
+      },
+      async planCategories() {
+        return [];
+      },
+      async planChannels() {
+        return [];
+      },
+    };
+    const roleUseCase = new ManageRolesUseCase(gateway, dummySelfRoleRepo, planner);
+
+    const created = await roleUseCase.createRoles({
+      guildId: 'g1',
+      descriptionPrompt:
+        'buat 2 role color catalog pastel taro di atas semua role dengan permission biasa',
+      name: null,
+      permissionsRaw: null,
+      colorRaw: null,
+      hoist: null,
+      mentionable: null,
+    });
+    assert.equal(created.roles.length, 2);
+    assert.deepEqual(calls.roles[0]?.permissions, []);
+    assert.equal(calls.roles[0]?.hoist, false);
+    assert.equal(calls.roles[0]?.position, 'top');
+    assert.equal(calls.roles[1]?.position, 'top');
+
+    await roleUseCase.editRole({
+      guildId: 'g1',
+      roleId: 'role-5',
+      descriptionPrompt: 'taro role ini di atas semua role',
+      name: null,
+      permissionsRaw: null,
+      colorRaw: null,
+      hoist: null,
+      mentionable: null,
+    });
+    assert.equal(calls.editedRoles[0]?.position, 'top');
+  });
 });

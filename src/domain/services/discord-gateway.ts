@@ -1,5 +1,8 @@
 import type { BotPresenceConfig } from '../entities/bot-profile.js';
-import type { GuildStructureContext } from './structure-planner.js';
+import type {
+  GuildStructureContext,
+  RolePositionPlacement,
+} from './structure-planner.js';
 
 export type ChannelKind = 'category' | 'text' | 'voice' | 'announcement' | 'forum';
 
@@ -47,6 +50,7 @@ export interface CreateRoleInput {
   colorHex: number | null;
   hoist: boolean;
   mentionable: boolean;
+  position?: RolePositionPlacement | number | null;
 }
 
 export interface EditRoleInput {
@@ -57,6 +61,7 @@ export interface EditRoleInput {
   colorHex?: number | null;
   hoist?: boolean;
   mentionable?: boolean;
+  position?: RolePositionPlacement | number | null;
 }
 
 export interface CreatedRoleResult {
@@ -64,6 +69,7 @@ export interface CreatedRoleResult {
   name: string;
   permissions: string[];
   colorHex: number | null;
+  position?: number;
 }
 
 export type ServerStatMetric =

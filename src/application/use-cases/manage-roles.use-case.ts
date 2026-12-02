@@ -9,7 +9,10 @@ import type {
   CreatedRoleResult,
   DiscordGateway,
 } from '../../domain/services/discord-gateway.js';
-import type { StructurePlanner } from '../../domain/services/structure-planner.js';
+import type {
+  RolePositionPlacement,
+  StructurePlanner,
+} from '../../domain/services/structure-planner.js';
 import {
   formatFixedRoleName,
   inferRoleEmoji,
@@ -31,6 +34,7 @@ export interface CreateRoleCommandInput {
   colorRaw: string | null;
   hoist: boolean | null;
   mentionable: boolean | null;
+  position?: RolePositionPlacement | number | null;
 }
 
 export interface CreateRolesOutcome {
@@ -56,6 +60,18 @@ export interface EditRoleCommandInput {
   colorRaw: string | null;
   hoist: boolean | null;
   mentionable: boolean | null;
+  position?: RolePositionPlacement | number | null;
+}
+
+const TOP_ROLE_PATTERN = /\b(di\s*atas\s*(semua|all|role)|paling\s*atas|teratas|top)\b/i;
+const BOTTOM_ROLE_PATTERN = /\b(di\s*bawah\s*(semua|all|role)|paling\s*bawah|terbawah|bottom)\b/i;
+const COLOR_CATALOG_PATTERN =
+  /\b(color\s*catalog|katalog\s*warna|pewarnaan|warna\s*nama|permission\s*biasa|cosmetic)\b/i;
+
+function inferRolePositionPlacement(prompt: string): RolePositionPlacement {
+  if (TOP_ROLE_PATTERN.test(prompt)) return 'top';
+  if (BOTTOM_ROLE_PATTERN.test(prompt)) return 'bottom';
+  return null;
 }
 
 export interface EditRoleOutcome {
@@ -94,9 +110,13 @@ export class ManageRolesUseCase {
         const chosenEmoji =
           explicitEmoji ?? sanitizeSingleEmoji(rawName) ?? planned.emoji ?? inferRoleEmoji(rawName);
         const finalName = formatFixedRoleName(rawName, chosenEmoji);
-        const permissionsRaw = input.permissionsRaw ?? planned.permissions.join(',');
+        const permissionsRaw =
+          input.permissionsRaw ??
+          (COLOR_CATALOG_PATTERN.test(safePrompt) ? '' : planned.permissions.join(','));
         const permissions = parsePermissionList(permissionsRaw);
         const colorHex = parseOptionalHexColor(input.colorRaw ?? planned.colorHex);
+        const position =
+          input.position ?? planned.positionPlacement ?? inferRolePositionPlacement(safePrompt);
 
         const created = await this.gateway.createRole({
           guildId: input.guildId,
@@ -105,6 +125,7 @@ export class ManageRolesUseCase {
           colorHex,
           hoist: input.hoist ?? planned.hoist,
           mentionable: input.mentionable ?? planned.mentionable,
+          position,
         });
 
         roles.push(created);
@@ -138,6 +159,7 @@ export class ManageRolesUseCase {
       colorHex,
       hoist: input.hoist ?? false,
       mentionable: input.mentionable ?? false,
+      position: input.position ?? null,
     });
 
     return { roles: [role], reasonings: [] };
@@ -156,7 +178,8 @@ export class ManageRolesUseCase {
       input.permissionsRaw !== null ||
       input.colorRaw !== null ||
       input.hoist !== null ||
-      input.mentionable !== null;
+      input.mentionable !== null ||
+      (input.position !== undefined && input.position !== null);
 
     if (!hasChange) {
       throw new ValidationError('Isi minimal satu perubahan (`name`, `emoji`, `permissions`, `color`, `hoist`, `mentionable`, atau `deskripsi`).');
@@ -175,6 +198,7 @@ export class ManageRolesUseCase {
     let nextColorHex: number | null | undefined;
     let nextHoist: boolean | undefined;
     let nextMentionable: boolean | undefined;
+    let nextPosition: RolePositionPlacement | number | null | undefined = input.position;
     let reasoning: string | null = null;
 
     const explicitEmoji = input.emoji?.trim() ? sanitizeSingleEmoji(input.emoji) : null;
@@ -210,10 +234,15 @@ export class ManageRolesUseCase {
           const candidate = formatFixedRoleName(baseName, chosenEmoji);
           if (candidate !== existing.name) nextName = candidate;
         }
-        nextPermissions = parsePermissionList(input.permissionsRaw ?? planned.permissions.join(','));
+        nextPermissions = parsePermissionList(
+          input.permissionsRaw ??
+            (COLOR_CATALOG_PATTERN.test(safePrompt) ? '' : planned.permissions.join(',')),
+        );
         nextColorHex = parseOptionalHexColor(input.colorRaw ?? planned.colorHex);
         nextHoist = input.hoist ?? planned.hoist;
         nextMentionable = input.mentionable ?? planned.mentionable;
+        nextPosition =
+          input.position ?? planned.positionPlacement ?? inferRolePositionPlacement(safePrompt);
         reasoning = planned.reasoning;
       }
     } else {
@@ -247,6 +276,7 @@ export class ManageRolesUseCase {
       colorHex: nextColorHex,
       hoist: nextHoist,
       mentionable: nextMentionable,
+      position: nextPosition,
     });
 
     return { role: updated, reasoning };

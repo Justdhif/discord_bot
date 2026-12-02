@@ -18,8 +18,9 @@ export const ROLE_SCHEMA_HINT = `Return a JSON object with exact schema:
       "emoji": string (1 matching Unicode emoji for this role, e.g. "👑" or "💎" or "🛡️"),
       "permissions": string[] (exact Discord permission flags; use ["Administrator"] for full unrestricted owner/co-owner/admin access),
       "colorHex": string | null (6-digit hex like "#F59E0B"),
-      "hoist": boolean (true for key hierarchy roles),
+      "hoist": boolean (true for key hierarchy roles; false for cosmetic color catalog roles),
       "mentionable": boolean,
+      "positionPlacement": "top" | "bottom" | null ("top" to place above other roles e.g. color catalog, "bottom" for lowest, or null),
       "reasoning": string (1 concise Indonesian sentence explaining the role design)
     }
   ]
@@ -117,6 +118,8 @@ export function parsePlannedRoles(raw: unknown): PlannedRole[] {
     if (!name) {
       throw new ValidationError('AI gagal menghasilkan nama role yang valid. Coba ulangi dengan deskripsi yang lebih jelas.');
     }
+    const rawPlacement = typeof item.positionPlacement === 'string' ? item.positionPlacement.toLowerCase().trim() : null;
+    const positionPlacement = rawPlacement === 'top' || rawPlacement === 'bottom' ? rawPlacement : null;
     return {
       name,
       emoji: typeof item.emoji === 'string' ? sanitizeSingleEmoji(item.emoji) : null,
@@ -124,6 +127,7 @@ export function parsePlannedRoles(raw: unknown): PlannedRole[] {
       colorHex: typeof item.colorHex === 'string' ? item.colorHex : null,
       hoist: Boolean(item.hoist),
       mentionable: Boolean(item.mentionable),
+      positionPlacement,
       reasoning:
         typeof item.reasoning === 'string' && item.reasoning.trim()
           ? item.reasoning.trim()
