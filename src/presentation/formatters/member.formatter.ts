@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   AttachmentBuilder,
   ButtonBuilder,
-  ButtonStyle,
   type EmbedBuilder,
   type GuildMember,
   type MessageCreateOptions,
@@ -19,6 +18,7 @@ import {
   type PublicEmbedVisuals,
   subtext,
 } from '../theme/bot-theme.js';
+import { createInteractiveButton } from '../theme/button-theme.js';
 
 export const VERIFY_BUTTON_ID = 'verify:member';
 
@@ -126,11 +126,7 @@ export function formatVerifyPanelMessage(
   );
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(VERIFY_BUTTON_ID)
-      .setLabel('Verify Account')
-      .setEmoji('✅')
-      .setStyle(ButtonStyle.Success),
+    createInteractiveButton(VERIFY_BUTTON_ID, '✅'),
   );
 
   return { embeds: [embed], components: [row] };

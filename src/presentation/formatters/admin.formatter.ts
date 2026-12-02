@@ -1,7 +1,6 @@
 import {
   ActionRowBuilder,
   ButtonBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   type EmbedBuilder,
@@ -41,6 +40,7 @@ import {
   sectionLabel,
   subtext,
 } from '../theme/bot-theme.js';
+import { createInteractiveButton } from '../theme/button-theme.js';
 
 export const SELF_ROLE_BUTTON_PREFIX = 'selfrole:toggle:';
 export const SELF_ROLE_SELECT_ID = 'selfrole:select';
@@ -168,16 +168,8 @@ export function formatStatsBuilderMessage(
   }
 
   const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`stats:apply:${ownerId}:${mask}:${roleToken}`)
-      .setLabel('Create Stats Channels')
-      .setEmoji('✅')
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId(`stats:preview:${ownerId}:${mask}:${roleToken}`)
-      .setLabel('Preview Summary')
-      .setEmoji('📊')
-      .setStyle(ButtonStyle.Secondary),
+    createInteractiveButton(`stats:apply:${ownerId}:${mask}:${roleToken}`, '✅'),
+    createInteractiveButton(`stats:preview:${ownerId}:${mask}:${roleToken}`, '📊'),
   );
 
   return {
@@ -424,10 +416,11 @@ export function formatSelfRolePanelMessage(params: {
   if (params.mode === 'button') {
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       params.roles.map((item) =>
-        new ButtonBuilder()
-          .setCustomId(`${SELF_ROLE_BUTTON_PREFIX}${item.roleId}`)
-          .setLabel(item.label)
-          .setStyle(ButtonStyle.Secondary),
+        createInteractiveButton(
+          `${SELF_ROLE_BUTTON_PREFIX}${item.roleId}`,
+          '🏷️',
+          item.label,
+        ),
       ),
     );
     return { embeds: [embed], components: [row] };
@@ -678,10 +671,7 @@ export function formatTempVoiceControlMessage(
   const components = TEMP_VOICE_CONTROL_ROWS.map((row) =>
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       ...row.map((btn) =>
-        new ButtonBuilder()
-          .setCustomId(btn.id)
-          .setEmoji(btn.emoji)
-          .setStyle(ButtonStyle.Secondary),
+        createInteractiveButton(btn.id, btn.emoji),
       ),
     ),
   );
@@ -725,11 +715,7 @@ export function formatTempVoiceSetupBuilderMessage(
 
   const row1 = new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(select);
   const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`tv:sg:${ownerId}:${selectedCategoryId ?? 'new'}`)
-      .setLabel(selectedCategoryId ? 'Pasang di Category Terpilih' : 'Buat Category Baru & Setup')
-      .setEmoji('🎛️')
-      .setStyle(ButtonStyle.Primary),
+    createInteractiveButton(`tv:sg:${ownerId}:${selectedCategoryId ?? 'new'}`, '🎛️'),
   );
 
   return { embeds: [embed], components: [row1, row2] };

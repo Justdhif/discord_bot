@@ -1,7 +1,6 @@
 import {
   ActionRowBuilder,
   ButtonBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   type APIActionRowComponent,
@@ -25,6 +24,10 @@ import {
   sectionLabel,
   subtext,
 } from '../theme/bot-theme.js';
+import {
+  createInteractiveButton,
+  createLinkButton,
+} from '../theme/button-theme.js';
 
 function formatCompactCount(value: number | undefined): string | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
@@ -96,11 +99,7 @@ export function formatDownloaderSetupBuilderMessage(
     components: [
       new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(select),
       new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`dl:sg:${ownerId}:${selectedCategoryId ?? 'new'}`)
-          .setLabel(selectedCategoryId ? 'Pasang di Category Terpilih' : 'Buat Category Baru & Setup')
-          .setEmoji('📥')
-          .setStyle(ButtonStyle.Primary),
+        createInteractiveButton(`dl:sg:${ownerId}:${selectedCategoryId ?? 'new'}`, '📥'),
       ),
     ],
   };
@@ -112,7 +111,6 @@ const PANEL_SCOPE_META: Record<
     title: string;
     badges: string[];
     commandHint: string;
-    buttonLabel: string;
     buttonEmoji: string;
     customId: string;
   }
@@ -121,7 +119,6 @@ const PANEL_SCOPE_META: Record<
     title: 'Spotify Music Downloader',
     badges: ['spotify', 'lyrics'],
     commandHint: '`/play query:<link lagu spotify>`',
-    buttonLabel: 'Play / Download Musik',
     buttonEmoji: '🎵',
     customId: 'dl:open:spotify',
   },
@@ -129,7 +126,6 @@ const PANEL_SCOPE_META: Record<
     title: 'TikTok Downloader',
     badges: ['tiktok', 'video'],
     commandHint: '`/tiktok url:<link tiktok>`',
-    buttonLabel: 'Download TikTok',
     buttonEmoji: '🎬',
     customId: 'dl:open:tiktok',
   },
@@ -137,7 +133,6 @@ const PANEL_SCOPE_META: Record<
     title: 'Instagram Downloader',
     badges: ['instagram', 'reels'],
     commandHint: '`/instagram url:<link post/reel/tv>`',
-    buttonLabel: 'Download Instagram',
     buttonEmoji: '📸',
     customId: 'dl:open:instagram',
   },
@@ -178,11 +173,10 @@ export function formatDownloaderPanelMessage(
     embeds: [embed],
     components: [
       new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder()
-          .setCustomId(meta?.customId ?? 'dl:open')
-          .setLabel(meta?.buttonLabel ?? 'Download Media')
-          .setEmoji(meta?.buttonEmoji ?? '📥')
-          .setStyle(ButtonStyle.Primary),
+        createInteractiveButton(
+          meta?.customId ?? 'dl:open',
+          meta?.buttonEmoji ?? '📥',
+        ),
       ),
     ],
   };
@@ -287,14 +281,14 @@ export function formatDownloaderLyricsMessage(
     embeds: [embed],
     components: [
       new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder()
-          .setCustomId(buildDownloaderLyricsCustomId('back', title, artist))
-          .setLabel('Kembali')
-          .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId(buildDownloaderLyricsCustomId('copy', title, artist))
-          .setLabel('Salin')
-          .setStyle(ButtonStyle.Primary),
+        createInteractiveButton(
+          buildDownloaderLyricsCustomId('back', title, artist),
+          '↩️',
+        ),
+        createInteractiveButton(
+          buildDownloaderLyricsCustomId('copy', title, artist),
+          '📋',
+        ),
       ),
     ],
   };
@@ -387,18 +381,17 @@ export function formatDownloadedMediaMessage(
   }
 
   const actionButtons: ButtonBuilder[] = validDownloads.map((item, idx) =>
-    new ButtonBuilder()
-      .setStyle(ButtonStyle.Link)
-      .setURL(item.url)
-      .setLabel(`Download ${item.quality || item.type || `#${idx + 1}`}`.slice(0, 80)),
+    createLinkButton(
+      item.url,
+      `Download ${item.quality || item.type || `#${idx + 1}`}`.slice(0, 80),
+    ),
   );
   if (result.lyrics || result.mediaKind === 'audio') {
     actionButtons.push(
-      new ButtonBuilder()
-        .setCustomId(buildDownloaderLyricsCustomId('lyrics', result.title, result.artist))
-        .setLabel('Lirik')
-        .setEmoji('📝')
-        .setStyle(ButtonStyle.Secondary),
+      createInteractiveButton(
+        buildDownloaderLyricsCustomId('lyrics', result.title, result.artist),
+        '📝',
+      ),
     );
   }
 

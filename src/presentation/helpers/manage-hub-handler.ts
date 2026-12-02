@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   type APIModalSubmitInteraction,
   ButtonBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
   ChannelType,
   ComponentType,
@@ -41,6 +40,7 @@ import {
   sectionLabel,
   subtext,
 } from '../theme/bot-theme.js';
+import { createInteractiveButton } from '../theme/button-theme.js';
 
 export const MGMT_PREFIX = 'm:';
 
@@ -131,18 +131,9 @@ export function buildManageHubPanel(entity: MgmtEntity, actorId: string): MgmtPa
   );
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`${MGMT_PREFIX}${entity}:go:c:${actorId}`)
-      .setEmoji('➕')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`${MGMT_PREFIX}${entity}:go:e:${actorId}`)
-      .setEmoji('✏️')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`${MGMT_PREFIX}${entity}:go:d:${actorId}`)
-      .setEmoji('🗑️')
-      .setStyle(ButtonStyle.Secondary),
+    createInteractiveButton(`${MGMT_PREFIX}${entity}:go:c:${actorId}`, '➕'),
+    createInteractiveButton(`${MGMT_PREFIX}${entity}:go:e:${actorId}`, '✏️'),
+    createInteractiveButton(`${MGMT_PREFIX}${entity}:go:d:${actorId}`, '🗑️'),
   );
 
   return { embeds: [embed], components: [row] };
@@ -216,15 +207,10 @@ function buildDeleteCategoryPanel(params: {
 
   rows.push(
     new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`${MGMT_PREFIX}cat:do:d:${params.actorId}`)
-        .setLabel('Hapus Terpilih')
-        .setStyle(ButtonStyle.Danger)
-        .setDisabled(params.selectedCategoryIds.length === 0 && params.selectedChannelIds.length === 0),
-      new ButtonBuilder()
-        .setCustomId(`${MGMT_PREFIX}cat:go:b:${params.actorId}`)
-        .setLabel('Kembali')
-        .setStyle(ButtonStyle.Secondary),
+      createInteractiveButton(`${MGMT_PREFIX}cat:do:d:${params.actorId}`, '🗑️').setDisabled(
+        params.selectedCategoryIds.length === 0 && params.selectedChannelIds.length === 0,
+      ),
+      createInteractiveButton(`${MGMT_PREFIX}cat:go:b:${params.actorId}`, '↩️'),
     ),
   );
 
@@ -330,15 +316,10 @@ function buildDeletePickerPanel(
   );
   const doTarget = isRole ? (cleanIds[0] ?? '0') : 'bulk';
   const buttonRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`${MGMT_PREFIX}${entity}:do:d:${actorId}:${doTarget}`)
-      .setLabel(`Hapus ${isCategory ? 'Category' : isRole ? 'Role' : 'Channel'}`)
-      .setStyle(ButtonStyle.Danger)
-      .setDisabled(cleanIds.length === 0),
-    new ButtonBuilder()
-      .setCustomId(`${MGMT_PREFIX}${entity}:go:b:${actorId}`)
-      .setLabel('Kembali')
-      .setStyle(ButtonStyle.Secondary),
+    createInteractiveButton(`${MGMT_PREFIX}${entity}:do:d:${actorId}:${doTarget}`, '🗑️').setDisabled(
+      cleanIds.length === 0,
+    ),
+    createInteractiveButton(`${MGMT_PREFIX}${entity}:go:b:${actorId}`, '↩️'),
   );
 
   return { embeds: [embed], components: [selectRow, buttonRow] };
