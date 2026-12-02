@@ -102,6 +102,12 @@ async function bootstrap(): Promise<void> {
   await registerSlashCommands(env.discordToken, env.discordClientId, env.discordGuildId);
   await client.login(env.discordToken);
 
+  const presenceTimer = setInterval(() => {
+    void useCases.manageBotProfile.restorePresence().catch((error) => {
+      console.error('Bot presence sync error:', error);
+    });
+  }, 5_000);
+
   const greetingRest = new REST().setToken(env.discordToken);
   const runGreetingTick = () =>
     dispatchDueDailyGreetings({
@@ -120,6 +126,7 @@ async function bootstrap(): Promise<void> {
 
   const shutdown = async () => {
     clearInterval(greetingTimer);
+    clearInterval(presenceTimer);
     client.destroy();
     await pool.end();
     process.exit(0);

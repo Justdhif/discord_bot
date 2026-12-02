@@ -176,7 +176,7 @@ function createStubGateway(calls: {
       return { bannerUrl: null };
     },
     async updateBotPresence(config) {
-      return config;
+      return { config, applied: true };
     },
   };
 }

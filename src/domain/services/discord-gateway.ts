@@ -1,4 +1,7 @@
-import type { BotPresenceConfig } from '../entities/bot-profile.js';
+import type {
+  BotPresenceConfig,
+  BotPresenceUpdateResult,
+} from '../entities/bot-profile.js';
 import type {
   GuildStructureContext,
   RolePositionPlacement,
@@ -179,5 +182,5 @@ export interface DiscordGateway {
   updateBotNickname(guildId: string, nickname: string | null): Promise<{ nickname: string | null }>;
   updateBotAvatar(imageData: Uint8Array | null): Promise<{ avatarUrl: string }>;
   updateBotBanner(imageData: Uint8Array | null): Promise<{ bannerUrl: string | null }>;
-  updateBotPresence(config: BotPresenceConfig): Promise<BotPresenceConfig>;
+  updateBotPresence(config: BotPresenceConfig): Promise<BotPresenceUpdateResult>;
 }

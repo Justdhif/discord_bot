@@ -13,7 +13,10 @@ import {
 } from 'discord.js';
 import { formatFixedCategoryName } from '../../application/validation/channel-naming.js';
 import { buildStatChannelDisplayName } from '../../application/validation/server-stats-metrics.js';
-import type { BotPresenceConfig } from '../../domain/entities/bot-profile.js';
+import type {
+  BotPresenceConfig,
+  BotPresenceUpdateResult,
+} from '../../domain/entities/bot-profile.js';
 import {
   DomainError,
   NotFoundError,
@@ -948,10 +951,8 @@ export class DiscordRestGateway implements DiscordGateway {
     }
   }
 
-  async updateBotPresence(_config: BotPresenceConfig): Promise<BotPresenceConfig> {
-    throw new ValidationError(
-      'Status online/aktivitas bot membutuhkan WebSocket Gateway 24/7 dan tidak didukung pada mode serverless HTTP Netlify.',
-    );
+  async updateBotPresence(config: BotPresenceConfig): Promise<BotPresenceUpdateResult> {
+    return { config, applied: false };
   }
 
   private async fetchMember(guildId: string, userId: string): Promise<APIGuildMember> {
