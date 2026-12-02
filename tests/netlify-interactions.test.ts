@@ -3,6 +3,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { describe, it } from 'node:test';
 import {
   type APIInteraction,
+  Collection,
   ComponentType,
   InteractionResponseType,
   InteractionType,
@@ -28,6 +29,7 @@ import {
 } from '../src/presentation/http/discord-signature.js';
 import {
   applyPublicEmbedVisuals,
+  buildGatewayPublicVisuals,
   createThemeEmbed,
   DEFAULT_ROLE_ICON_URL,
   emojiToTwemojiUrl,
@@ -675,5 +677,48 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(recorded.createdRoleInput?.hoist, true);
     assert.equal(recorded.createdRoleInput?.mentionable, true);
     assert.equal(roleCreatedRes.embeds[0]?.title, heading(GLYPHS.check, 'Role Created'));
+  });
+
+  it('uses the interaction member roles instead of stale cached membership for public visuals', async () => {
+    const roles = new Collection([
+      ['owner', {
+        id: 'owner',
+        name: '👑│owner',
+        position: 5,
+        color: 0xf59e0b,
+        icon: null,
+        unicodeEmoji: null,
+      }],
+      ['male', {
+        id: 'male',
+        name: '♂│male',
+        position: 2,
+        color: 0x64748b,
+        icon: null,
+        unicodeEmoji: null,
+      }],
+    ]);
+    const interaction = {
+      guild: {
+        roles: { cache: roles },
+        members: {
+          cache: new Collection([
+            ['user', { roles: { cache: new Collection([['male', roles.get('male')]]) } }],
+          ]),
+        },
+        iconURL: () => null,
+      },
+      guildId: 'guild',
+      user: {
+        id: 'user',
+        username: 'member',
+        displayAvatarURL: () => 'https://cdn.example.com/avatar.png',
+      },
+      member: { roles: ['owner', 'male'] },
+    } as unknown as Parameters<typeof buildGatewayPublicVisuals>[0];
+
+    const visuals = await buildGatewayPublicVisuals(interaction);
+    assert.equal(visuals.roleIconUrl, emojiToTwemojiUrl('👑'));
+    assert.equal(visuals.roleColorHex, 0xf59e0b);
   });
 });

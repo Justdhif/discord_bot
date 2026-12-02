@@ -150,23 +150,33 @@ export function resolveMemberRoleVisuals(
 }
 
 export async function buildGatewayPublicVisuals(
-  interaction: Pick<ChatInputCommandInteraction, 'guild' | 'guildId' | 'user'>,
+  interaction: Pick<ChatInputCommandInteraction, 'guild' | 'guildId' | 'user' | 'member'>,
   gifUrl?: string | null,
 ): Promise<PublicEmbedVisuals> {
   const guild = interaction.guild;
   const member =
+    interaction.member ??
     guild?.members.cache.get(interaction.user.id) ??
     (guild ? await guild.members.fetch(interaction.user.id).catch(() => null) : null);
 
-  const memberRoles: RoleVisualSource[] = member
-    ? member.roles.cache.map((r) => ({
-        id: r.id,
-        name: r.name,
-        position: r.position,
-        color: r.color,
-        icon: r.icon,
-        unicodeEmoji: r.unicodeEmoji,
-      }))
+  const memberRoleIds = new Set(
+    member
+      ? Array.isArray(member.roles)
+        ? member.roles
+        : member.roles.cache.keys()
+      : [],
+  );
+  const memberRoles: RoleVisualSource[] = guild
+    ? guild.roles.cache
+        .filter((role) => memberRoleIds.has(role.id))
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          position: r.position,
+          color: r.color,
+          icon: r.icon,
+          unicodeEmoji: r.unicodeEmoji,
+        }))
     : [];
 
   const { roleIconUrl, roleColorHex } = resolveMemberRoleVisuals(
