@@ -8,6 +8,9 @@ import {
 } from '../../domain/entities/downloader.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { DownloaderClient } from '../../domain/services/downloader-client.js';
+import { type AudioCompressor, compressMp3WithFfmpeg } from './mp3-compressor.js';
+
+const MAX_COMPRESSIBLE_SOURCE_BYTES = 25 * 1024 * 1024;
 
 interface ApiLyricsPayload {
   plainLyrics?: string;
@@ -58,6 +61,7 @@ export interface ApiDownloaderClientOptions {
   baseUrl?: string | null;
   apiKey?: string | null;
   fetchFn?: typeof fetch;
+  compressAudioFn?: AudioCompressor;
 }
 
 function sanitizeFileBase(raw: string): string {
@@ -114,11 +118,13 @@ export class ApiDownloaderClient implements DownloaderClient {
   private readonly baseUrl: string;
   private readonly apiKey: string | null;
   private readonly fetchFn: typeof fetch;
+  private readonly compressAudioFn: AudioCompressor;
 
   constructor(options: ApiDownloaderClientOptions = {}) {
     this.baseUrl = (options.baseUrl?.trim() || 'https://api-downloader.netlify.app').replace(/\/$/, '');
     this.apiKey = options.apiKey?.trim() || null;
     this.fetchFn = options.fetchFn ?? fetch;
+    this.compressAudioFn = options.compressAudioFn ?? compressMp3WithFfmpeg;
   }
 
   async extractAndFetch(
@@ -166,12 +172,14 @@ export class ApiDownloaderClient implements DownloaderClient {
       ...(raw.audio?.streamPath ? [`${this.baseUrl}${raw.audio.streamPath}`] : []),
     ].filter((u): u is string => Boolean(u));
 
+    const durationSec = raw.duration ?? raw.audio?.duration ?? null;
     const attachedFile = await this.tryDownloadFromCandidates(
       candidateUrls,
       raw.audio?.type || mediaTarget.type,
       platform,
       fileLabel,
       maxBytes,
+      durationSec,
     );
 
     if (!attachedFile && raw.audio?.streamPath && !downloads.some((d) => d.url.length <= 512)) {
@@ -248,6 +256,7 @@ export class ApiDownloaderClient implements DownloaderClient {
     platform: DownloaderPlatform,
     fileLabel: string,
     maxBytes: number,
+    durationSec: number | null,
   ): Promise<{ name: string; data: Uint8Array; contentType: string } | null> {
     for (const mediaUrl of [...new Set(urls)]) {
       const downloaded = await this.tryDownloadMediaBytes(
@@ -256,6 +265,7 @@ export class ApiDownloaderClient implements DownloaderClient {
         platform,
         fileLabel,
         maxBytes,
+        durationSec,
       );
       if (downloaded) return downloaded;
     }
@@ -297,6 +307,7 @@ export class ApiDownloaderClient implements DownloaderClient {
     platform: DownloaderPlatform,
     fileLabel: string,
     maxBytes: number,
+    durationSec: number | null,
   ): Promise<{ name: string; data: Uint8Array; contentType: string } | null> {
     if (!/^https?:\/\//i.test(mediaUrl)) return null;
 
@@ -304,6 +315,12 @@ export class ApiDownloaderClient implements DownloaderClient {
     if (this.apiKey && mediaUrl.startsWith(this.baseUrl)) {
       headers['x-api-key'] = this.apiKey;
     }
+
+    const isCompressibleAudio =
+      platform === 'spotify' || platform === 'youtube' || itemType.toLowerCase().includes('audio');
+    const fetchCapBytes = isCompressibleAudio
+      ? Math.max(maxBytes, MAX_COMPRESSIBLE_SOURCE_BYTES)
+      : maxBytes;
 
     try {
       const res = await this.fetchFn(mediaUrl, {
@@ -316,19 +333,31 @@ export class ApiDownloaderClient implements DownloaderClient {
       if (/text\/html|application\/json/i.test(contentType)) return null;
 
       const declaredLength = Number(res.headers.get('content-length') ?? '0');
-      if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      if (Number.isFinite(declaredLength) && declaredLength > fetchCapBytes) {
         await res.body?.cancel().catch(() => undefined);
         return null;
       }
 
       if (!res.body) return null;
-      const bytes = await this.readStreamWithinLimit(res.body, maxBytes);
+      const bytes = await this.readStreamWithinLimit(res.body, fetchCapBytes);
       if (!bytes) return null;
+
+      let finalBytes = bytes;
+      if (finalBytes.byteLength > maxBytes) {
+        if (!isCompressibleAudio) return null;
+        const compressed = await this.compressAudioFn({
+          input: finalBytes,
+          maxBytes,
+          durationSec,
+        });
+        if (!compressed || compressed.data.byteLength > maxBytes) return null;
+        finalBytes = compressed.data;
+      }
 
       const ext = inferExtension(contentType, itemType, platform);
       return {
         name: `${sanitizeFileBase(fileLabel)}.${ext}`,
-        data: bytes,
+        data: finalBytes,
         contentType: contentType || (ext === 'mp3' ? 'audio/mpeg' : 'video/mp4'),
       };
     } catch {

@@ -11,7 +11,7 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
   included_files = ["assets/*.png"]
-  external_node_modules = ["@coflyn/scrapr"]
+  external_node_modules = ["@coflyn/scrapr", "ffmpeg-static"]
 
 [functions."daily-greetings"]
   schedule = "*/5 * * * *"

@@ -658,19 +658,17 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
       baseUrl: 'https://api-downloader.netlify.app',
       fetchFn: async (input) => {
         const u = typeof input === 'string' ? input : input.toString();
-        if (u.includes('/api/play?')) {
+        if (u.includes('/api/tiktok/download?')) {
           return Response.json({
             success: true,
-            provider: 'spotidown',
+            provider: 'tiktok',
             data: {
-              title: 'Chunked Song',
-              artist: 'Artist',
-              type: 'audio',
-              audio: {
-                url: 'https://cdn.example.com/chunked.mp3',
-                streamPath: '/api/audio/stream?q=chunked',
-                type: 'audio',
-                quality: '320kbps',
+              title: 'Chunked Video',
+              type: 'video',
+              primaryDownload: {
+                url: 'https://cdn.example.com/chunked.mp4',
+                type: 'video',
+                quality: 'HD',
               },
             },
           });
@@ -685,18 +683,59 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
         });
         return new Response(oversizedStream, {
           status: 200,
-          headers: { 'content-type': 'audio/mpeg' },
+          headers: { 'content-type': 'video/mp4' },
         });
       },
     });
 
     const aborted = await chunkedClient.extractAndFetch(
-      'spotify',
-      'https://open.spotify.com/track/2FZIabCRMEWAYfN69Ijn1U',
+      'tiktok',
+      'https://vt.tiktok.com/ZSk123abc',
       128 * 1024,
     );
     assert.equal(streamCanceled, true);
     assert.equal(aborted.attachedFile, null);
+
+    let compressorCalled = false;
+    const compressedClient = new ApiDownloaderClient({
+      baseUrl: 'https://api-downloader.netlify.app',
+      fetchFn: async (input) => {
+        const u = typeof input === 'string' ? input : input.toString();
+        if (u.includes('/api/play?')) {
+          return Response.json({
+            success: true,
+            provider: 'spotidown',
+            data: {
+              title: 'Television / So Far So Good',
+              artist: 'Rex Orange County',
+              duration: 263,
+              type: 'audio',
+              audio: {
+                url: 'https://cdn.example.com/big.mp3',
+                type: 'audio',
+                quality: '320kbps',
+              },
+            },
+          });
+        }
+        return new Response(new Uint8Array(10.5 * 1024 * 1024), {
+          status: 200,
+          headers: { 'content-type': 'audio/mpeg' },
+        });
+      },
+      compressAudioFn: async ({ maxBytes }) => {
+        compressorCalled = true;
+        return { data: Buffer.alloc(Math.floor(maxBytes * 0.8), 0x41), bitrate: '256k' };
+      },
+    });
+    const compressedRes = await compressedClient.extractAndFetch(
+      'spotify',
+      'https://open.spotify.com/track/27rZYxE4l21wTaovX4WTnI',
+      DEFAULT_DISCORD_ATTACHMENT_BYTES,
+    );
+    assert.equal(compressorCalled, true);
+    assert.ok(compressedRes.attachedFile);
+    assert.ok(compressedRes.attachedFile.data.byteLength <= DEFAULT_DISCORD_ATTACHMENT_BYTES);
 
     let patchCalls = 0;
     const mockRest = {
