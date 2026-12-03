@@ -496,7 +496,6 @@ export function registerEvents(
             roles: prepared.roles,
             visuals,
           }),
-          files: getGatewayBannerVideoFiles(visuals),
         });
         await useCases.manageRoles.saveSelfRolePanel({
           guildId: interaction.guildId,
@@ -515,6 +514,7 @@ export function registerEvents(
             prepared.roles,
           );
         }
+        await targetChannel.send({ files: getGatewayBannerVideoFiles(visuals) });
         await interaction.editReply({
           embeds: [
             formatSuccessEmbed(

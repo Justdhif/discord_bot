@@ -628,15 +628,15 @@ async function sendChannelPayload(
   rest: REST,
   channelId: string,
   payload: {
-    embeds: EmbedBuilder[];
+    embeds?: EmbedBuilder[];
     components?: Array<{ toJSON(): unknown }>;
     files?: Array<{ name: string; data: Uint8Array; contentType?: string }>;
   },
 ): Promise<{ id: string }> {
   const sent = (await rest.post(Routes.channelMessages(channelId), {
     body: {
-      embeds: payload.embeds.map((e) => e.toJSON()),
-      components: payload.components?.map((c) => c.toJSON()),
+      ...(payload.embeds ? { embeds: payload.embeds.map((e) => e.toJSON()) } : {}),
+      ...(payload.components ? { components: payload.components.map((c) => c.toJSON()) } : {}),
     },
     files: payload.files?.map((file) => ({
       ...file,
@@ -1015,7 +1015,6 @@ async function handleChatCommand(
           roles: prepared.roles,
           visuals,
         }),
-        files: getHttpBannerVideoFiles(visuals),
       },
     );
 
@@ -1028,6 +1027,11 @@ async function handleChatCommand(
       mode: prepared.mode,
       roles: prepared.roles,
     });
+    if (visuals?.bannerVideo) {
+      await sendChannelPayload(rest, channelId, {
+        files: getHttpBannerVideoFiles(visuals),
+      });
+    }
 
     return {
       embeds: [
@@ -1474,7 +1478,6 @@ export async function executeHttpInteraction(
               roles: prepared.roles,
               visuals,
             }),
-            files: getHttpBannerVideoFiles(visuals),
           },
         );
         await runtime.useCases.manageRoles.saveSelfRolePanel({
@@ -1493,6 +1496,11 @@ export async function executeHttpInteraction(
             sent.id,
             prepared.roles,
           );
+        }
+        if (visuals?.bannerVideo) {
+          await sendChannelPayload(runtime.rest, prepared.channelId, {
+            files: getHttpBannerVideoFiles(visuals),
+          });
         }
         return {
           embeds: [

@@ -39,6 +39,10 @@ describe('interactive button theme', () => {
 
     assert.equal(component?.type, ComponentType.StringSelect);
     assert.equal(component?.custom_id, SELF_ROLE_SELECT_ID);
+    assert.doesNotMatch(
+      panel.embeds[0].data.description ?? '',
+      /Pilih satu atau beberapa role|Pilih ulang role/,
+    );
   });
 
   it('creates a single self-role panel without a select menu', () => {
@@ -48,10 +52,16 @@ describe('interactive button theme', () => {
       description: null,
       mode: 'single',
       roles: [{ roleId: 'role-1', label: '🔴 Red', emoji: '🔴' }],
+      visuals: { actorUsername: 'Admin', bannerVideo: new Uint8Array([1]) },
     });
 
     assert.deepEqual(panel.components, []);
     assert.match(panel.embeds[0].data.description ?? '', /🔴 <@&role-1>/);
+    assert.doesNotMatch(
+      panel.embeds[0].data.description ?? '',
+      /React dengan emoji|Gunakan reaction/,
+    );
+    assert.equal(panel.embeds[0].data.image, undefined);
   });
 
   it('builds a role panel form with a mode selector', () => {

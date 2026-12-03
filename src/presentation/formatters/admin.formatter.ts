@@ -403,28 +403,18 @@ export function formatSelfRolePanelMessage(params: {
     (item) =>
       `${GLYPHS.pointer} ${params.mode === 'single' && item.emoji ? `${item.emoji} ` : ''}<@&${item.roleId}>`,
   );
-  const defaultBody =
-    params.mode === 'single'
-      ? 'React dengan emoji role yang diinginkan. Memilih emoji lain akan mengganti role sebelumnya.'
-      : 'Pilih satu atau beberapa role melalui menu untuk mengambil atau melepasnya.';
-  const body = params.description ?? defaultBody;
-  const selectionHint =
-    params.mode === 'single'
-      ? 'Gunakan reaction untuk memilih satu role; reaction baru menggantikan pilihan sebelumnya.'
-      : 'Pilih ulang role yang sudah dimiliki untuk melepasnya.';
+  const description = params.description?.trim();
 
   const embed = applyPublicEmbedVisuals(
     createThemeEmbed('surface', params.title, GLYPHS.spark),
     params.visuals,
+    { includeBanner: false },
   ).setDescription(
     [
       `${badge(params.guildName)}`,
-      '',
-      body,
+      ...(description ? ['', description] : []),
       '',
       ...roleLines,
-      '',
-      subtext(selectionHint),
     ].join('\n'),
   );
 

@@ -224,6 +224,7 @@ export function getHttpBannerVideoFiles(
 export function applyPublicEmbedVisuals(
   embed: EmbedBuilder,
   visuals?: PublicEmbedVisuals,
+  options: { includeBanner?: boolean } = {},
 ): EmbedBuilder {
   if (!visuals) return embed;
 
@@ -254,7 +255,7 @@ export function applyPublicEmbedVisuals(
     siteUrl && /^https:\/\//i.test(siteUrl)
       ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
       : DEFAULT_EMBED_BANNER_GIF_URL;
-  embed.setImage(bannerUrl);
+  if (options.includeBanner !== false) embed.setImage(bannerUrl);
 
   return embed;
 }
