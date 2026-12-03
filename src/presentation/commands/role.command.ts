@@ -1,16 +1,13 @@
 import {
-  ChannelType,
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
-import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
-import { formatSelfRolePanelMessage } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
 import { buildManageHubPanel } from '../helpers/manage-hub-handler.js';
-import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
+import { buildRolePanelModal } from '../helpers/role-panel-handler.js';
 import type { BotCommand } from './command-types.js';
 
 const roleBuilder = new SlashCommandBuilder()
@@ -45,28 +42,9 @@ const takeRoleBuilder = new SlashCommandBuilder()
 
 const rolePanelBuilder = new SlashCommandBuilder()
   .setName('role-panel')
-  .setDescription('Kirim panel Take Role interaktif (member ambil/lepas role sendiri)')
+  .setDescription('Buka form untuk membuat panel self-role')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
-  .setContexts(InteractionContextType.Guild)
-  .addChannelOption((opt) =>
-    opt
-      .setName('channel')
-      .setDescription('Channel tempat panel dikirim')
-      .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-      .setRequired(true),
-  )
-  .addStringOption((opt) =>
-    opt.setName('title').setDescription('Judul panel role').setRequired(true).setMaxLength(150),
-  )
-  .addStringOption((opt) =>
-    opt
-      .setName('roles')
-      .setDescription('Mention/ID role dipisah spasi atau koma (maksimal 25 role)')
-      .setRequired(true),
-  )
-  .addStringOption((opt) =>
-    opt.setName('description').setDescription('Deskripsi panel (opsional)').setMaxLength(1000),
-  );
+  .setContexts(InteractionContextType.Guild);
 
 export const roleCommand: BotCommand = {
   name: 'role',
@@ -130,57 +108,7 @@ export const takeRoleCommand: BotCommand = {
 export const rolePanelCommand: BotCommand = {
   name: 'role-panel',
   toJSON: () => rolePanelBuilder.toJSON(),
-  async execute(interaction, useCases) {
-    if (!interaction.guild || !interaction.guildId) return;
-    const channel = interaction.options.getChannel('channel', true);
-    const title = interaction.options.getString('title', true);
-    const rolesRaw = interaction.options.getString('roles', true);
-    const mode: SelfRolePanelMode = 'select';
-    const description = interaction.options.getString('description');
-
-    const targetChannel = await interaction.guild.channels.fetch(channel.id);
-    if (!targetChannel || !targetChannel.isSendable()) {
-      throw new ValidationError('Channel tujuan tidak valid atau tidak mendukung pengiriman pesan.');
-    }
-
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const prepared = await useCases.manageRoles.prepareSelfRolePanel({
-      guildId: interaction.guildId,
-      title,
-      description,
-      rolesRaw,
-      mode,
-    });
-
-    const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
-    const sent = await targetChannel.send(
-      formatSelfRolePanelMessage({
-        guildName: interaction.guild.name,
-        title: prepared.title,
-        description: prepared.description,
-        mode: prepared.mode,
-        roles: prepared.roles,
-        visuals,
-      }),
-    );
-
-    await useCases.manageRoles.saveSelfRolePanel({
-      guildId: interaction.guildId,
-      channelId: targetChannel.id,
-      messageId: sent.id,
-      title: prepared.title,
-      description: prepared.description,
-      mode: prepared.mode,
-      roles: prepared.roles,
-    });
-
-    await interaction.editReply({
-      embeds: [
-        formatSuccessEmbed(
-          'Self-Role Panel Posted',
-          `Panel **${prepared.title}** (\`${prepared.roles.length}\` role) berhasil dikirim ke <#${targetChannel.id}>.`,
-        ),
-      ],
-    });
+  async execute(interaction) {
+    await interaction.showModal(buildRolePanelModal());
   },
 };

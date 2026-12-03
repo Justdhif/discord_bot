@@ -21,7 +21,10 @@ import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
 import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
 import { publishGatewayDownloaderPanel } from '../helpers/downloader-handler.js';
 import { publishGatewayTempVoicePanel } from '../helpers/temp-voice-handler.js';
-import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
+import {
+  buildGatewayPublicVisuals,
+  getGatewayBannerVideoFiles,
+} from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
 const setupVerifyBuilder = new SlashCommandBuilder()
@@ -181,12 +184,13 @@ export const setupVerifyCommand: BotCommand = {
         channel.id,
         role.id,
       ),
-      buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
+      buildGatewayPublicVisuals(interaction),
     ]);
 
-    await targetChannel.send(
-      formatVerifyPanelMessage(interaction.guild.name, role.id, title, description, visuals),
-    );
+    await targetChannel.send({
+      ...formatVerifyPanelMessage(interaction.guild.name, role.id, title, description, visuals),
+      files: getGatewayBannerVideoFiles(visuals),
+    });
 
     await interaction.editReply({
       embeds: [
@@ -268,7 +272,7 @@ export const setupVoiceCommand: BotCommand = {
       controlChannelId: controlChannel?.id ?? null,
     });
 
-    const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+    const visuals = await buildGatewayPublicVisuals(interaction);
     await publishGatewayTempVoicePanel({
       guild: interaction.guild,
       setup: setupResult,
@@ -353,7 +357,7 @@ export const setupDownloaderCommand: BotCommand = {
       parentId: category.id,
     });
 
-    const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+    const visuals = await buildGatewayPublicVisuals(interaction);
     await publishGatewayDownloaderPanel({
       guild: interaction.guild,
       setup: setupResult,

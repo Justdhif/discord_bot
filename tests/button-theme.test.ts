@@ -3,6 +3,10 @@ import { describe, it } from 'node:test';
 import { ButtonStyle, ComponentType } from 'discord.js';
 import { rolePanelCommand } from '../src/presentation/commands/role.command.js';
 import {
+  buildRolePanelModal,
+  parseRolePanelModalData,
+} from '../src/presentation/helpers/role-panel-handler.js';
+import {
   formatSelfRolePanelMessage,
   SELF_ROLE_SELECT_ID,
 } from '../src/presentation/formatters/admin.formatter.js';
@@ -22,7 +26,7 @@ describe('interactive button theme', () => {
 
   it('creates self-role panels with a select menu and no mode option', () => {
     const command = rolePanelCommand.toJSON();
-    assert.equal(command.options?.some((option) => option.name === 'mode'), false);
+    assert.equal(command.options?.length ?? 0, 0);
 
     const panel = formatSelfRolePanelMessage({
       guildName: 'Server',
@@ -35,5 +39,30 @@ describe('interactive button theme', () => {
 
     assert.equal(component?.type, ComponentType.StringSelect);
     assert.equal(component?.custom_id, SELF_ROLE_SELECT_ID);
+  });
+
+  it('builds a role panel form with channel and multi-role selectors', () => {
+    const modal = buildRolePanelModal().toJSON();
+    const formComponents = modal.components.flatMap((row) =>
+      'component' in row && row.component ? [row.component] : [],
+    );
+
+    assert.equal(formComponents[0]?.type, ComponentType.ChannelSelect);
+    assert.equal(formComponents[2]?.type, ComponentType.RoleSelect);
+    assert.deepEqual(
+      parseRolePanelModalData({
+        text: { title: 'Pilih Role', description: null },
+        selects: { channel: ['channel-1'], roles: ['role-1', 'role-2'] },
+      }),
+      {
+        channelId: 'channel-1',
+        title: 'Pilih Role',
+        description: null,
+        rolesRaw: 'role-1 role-2',
+      },
+    );
+    assert.throws(() =>
+      parseRolePanelModalData({ text: {}, selects: { roles: ['role-1'] } }),
+    );
   });
 });

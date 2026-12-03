@@ -10,7 +10,7 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
-  included_files = ["assets/*.png"]
+  included_files = ["assets/*.png", "assets/*.mp4"]
   external_node_modules = ["@coflyn/scrapr", "ffmpeg-static"]
 
 [functions."daily-greetings"]

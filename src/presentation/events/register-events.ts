@@ -17,10 +17,15 @@ import { COMMAND_REQUIRED_PERMISSIONS } from '../commands/command-permissions.js
 import { COMMAND_MAP } from '../commands/command-registry.js';
 import type { AppUseCases } from '../commands/command-types.js';
 import {
+  formatSelfRolePanelMessage,
   SELF_ROLE_BUTTON_PREFIX,
   SELF_ROLE_SELECT_ID,
   STATS_BUILDER_PREFIX,
 } from '../formatters/admin.formatter.js';
+import {
+  prepareRolePanelFromModal,
+  ROLE_PANEL_MODAL_ID,
+} from '../helpers/role-panel-handler.js';
 import {
   extractModalData,
   handleManageAsyncUpdateComponent,
@@ -64,7 +69,10 @@ import {
   publishGatewayTempVoicePanel,
   TEMP_VOICE_PREFIX,
 } from '../helpers/temp-voice-handler.js';
-import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
+import {
+  buildGatewayPublicVisuals,
+  getGatewayBannerVideoFiles,
+} from '../theme/bot-theme.js';
 import {
   formatErrorEmbed,
   formatSuccessEmbed,
@@ -407,7 +415,7 @@ export function registerEvents(
           useCases,
         });
         if (result.tempVoiceSetup) {
-          const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+          const visuals = await buildGatewayPublicVisuals(interaction);
           await publishGatewayTempVoicePanel({
             guild: interaction.guild,
             setup: result.tempVoiceSetup,
@@ -416,6 +424,60 @@ export function registerEvents(
           });
         }
         await interaction.editReply({ embeds: result.embeds });
+        return;
+      }
+
+      if (interaction.isModalSubmit() && interaction.customId === ROLE_PANEL_MODAL_ID) {
+        if (!interaction.guild || !interaction.guildId) return;
+        assertCommandAllowed({
+          userId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS['role-panel'] ?? null,
+          policy: useCases.accessPolicy,
+        });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+        const prepared = await prepareRolePanelFromModal(
+          interaction.guildId,
+          extractModalData(interaction),
+          useCases.manageRoles,
+        );
+        const targetChannel = await interaction.guild.channels.fetch(prepared.channelId);
+        if (!targetChannel || !targetChannel.isSendable()) {
+          throw new ValidationError(
+            'Channel tujuan tidak valid atau tidak mendukung pengiriman pesan.',
+          );
+        }
+
+        const visuals = await buildGatewayPublicVisuals(interaction);
+        const sent = await targetChannel.send({
+          ...formatSelfRolePanelMessage({
+            guildName: interaction.guild.name,
+            title: prepared.title,
+            description: prepared.description,
+            mode: prepared.mode,
+            roles: prepared.roles,
+            visuals,
+          }),
+          files: getGatewayBannerVideoFiles(visuals),
+        });
+        await useCases.manageRoles.saveSelfRolePanel({
+          guildId: interaction.guildId,
+          channelId: targetChannel.id,
+          messageId: sent.id,
+          title: prepared.title,
+          description: prepared.description,
+          mode: prepared.mode,
+          roles: prepared.roles,
+        });
+        await interaction.editReply({
+          embeds: [
+            formatSuccessEmbed(
+              'Self-Role Panel Posted',
+              `Panel **${prepared.title}** (\`${prepared.roles.length}\` role) berhasil dikirim ke <#${targetChannel.id}>.`,
+            ),
+          ],
+        });
         return;
       }
 
@@ -449,7 +511,7 @@ export function registerEvents(
           hubName: null,
           controlChannelId: null,
         });
-        const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+        const visuals = await buildGatewayPublicVisuals(interaction);
         await publishGatewayTempVoicePanel({
           guild: interaction.guild,
           setup: setupResult,
@@ -530,7 +592,7 @@ export function registerEvents(
           guildId: interaction.guildId,
           parentId: categoryId,
         });
-        const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+        const visuals = await buildGatewayPublicVisuals(interaction);
         await publishGatewayDownloaderPanel({
           guild: interaction.guild,
           setup: setupResult,
@@ -621,7 +683,7 @@ export function registerEvents(
       if (interaction.isModalSubmit() && interaction.customId.startsWith(DOWNLOADER_PREFIX)) {
         if (!interaction.guild || !interaction.guildId) return;
         await interaction.deferReply();
-        const visuals = await buildGatewayPublicVisuals(interaction, useCases.embedGifUrl);
+        const visuals = await buildGatewayPublicVisuals(interaction);
         const result = await handleDownloaderModalSubmit({
           guildId: interaction.guildId,
           guildName: interaction.guild.name,
@@ -635,11 +697,15 @@ export function registerEvents(
         const reply = await interaction.editReply({
           embeds: result.embeds,
           components: result.components,
-          files: result.files.map((file) =>
-            new AttachmentBuilder(Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data), {
-              name: file.name,
-            }),
-          ),
+          files: [
+            ...result.files.map((file) =>
+              new AttachmentBuilder(
+                Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data),
+                { name: file.name },
+              ),
+            ),
+            ...getGatewayBannerVideoFiles(visuals),
+          ],
         });
         if (result.attachmentDownloadLabel) {
           const attachmentUrl = reply.attachments.first()?.url;

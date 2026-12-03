@@ -24,7 +24,10 @@ import {
   formatDownloaderPanelMessage,
   formatDownloaderSetupBuilderMessage,
 } from '../formatters/downloader.formatter.js';
-import type { PublicEmbedVisuals } from '../theme/bot-theme.js';
+import {
+  getGatewayBannerVideoFiles,
+  type PublicEmbedVisuals,
+} from '../theme/bot-theme.js';
 import type { ExtractedModalData } from './manage-hub-handler.js';
 
 export const DOWNLOADER_PREFIX = 'dl:';
@@ -277,9 +280,15 @@ export async function publishGatewayDownloaderPanel(params: {
       if (!channel.isSendable()) {
         throw new ValidationError('Channel downloader tidak mendukung pengiriman pesan.');
       }
-      return channel.send(
-        formatDownloaderPanelMessage(params.guild.name, target.channelId, params.visuals, target.scope),
-      );
+      return channel.send({
+        ...formatDownloaderPanelMessage(
+          params.guild.name,
+          target.channelId,
+          params.visuals,
+          target.scope,
+        ),
+        files: getGatewayBannerVideoFiles(params.visuals),
+      });
     }),
   );
 

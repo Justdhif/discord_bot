@@ -7,7 +7,6 @@ export interface EnvConfig {
   discordPublicKey: string | null;
   discordGuildId: string | null;
   allowedUserIds: string[];
-  embedGifUrl: string | null;
   databaseUrl: string;
   groqApiKey: string | null;
   groqModel: string;
@@ -17,28 +16,12 @@ export interface EnvConfig {
   downloaderApiKey: string | null;
 }
 
-const DEFAULT_REPO_EMBED_GIF_URL =
-  'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif';
-
-function resolveDefaultEmbedGifUrl(env: NodeJS.ProcessEnv): string | null {
-  const configured = env.BOT_EMBED_GIF_URL?.trim();
-  if (configured && /^(off|none|false)$/i.test(configured)) {
-    return null;
-  }
-  const siteUrl = env.URL?.trim();
-  if (siteUrl && /^https:\/\//i.test(siteUrl)) {
-    return `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`;
-  }
-  return validateOptionalBannerUrl(DEFAULT_REPO_EMBED_GIF_URL, 'GIF embed');
-}
-
 export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
   const discordToken = env.DISCORD_TOKEN?.trim() ?? '';
   const discordClientId = env.DISCORD_CLIENT_ID?.trim() ?? '';
   const discordPublicKey = env.DISCORD_PUBLIC_KEY?.trim() || null;
   const discordGuildId = env.DISCORD_GUILD_ID?.trim() || null;
   const allowedUserIds = parseAllowedUserIds(env.BOT_ALLOWED_USER_IDS);
-  const embedGifUrl = resolveDefaultEmbedGifUrl(env);
   const databaseUrl = env.DATABASE_URL?.trim() ?? '';
   const groqApiKey = env.GROQ_API_KEY?.trim() || null;
   const groqModel = env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b';
@@ -66,7 +49,6 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
     discordPublicKey,
     discordGuildId,
     allowedUserIds,
-    embedGifUrl,
     databaseUrl,
     groqApiKey,
     groqModel,

@@ -14,7 +14,10 @@ import {
   addAttachmentDownloadButton,
   formatDownloadedMediaMessage,
 } from '../formatters/downloader.formatter.js';
-import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
+import {
+  buildGatewayPublicVisuals,
+  getGatewayBannerVideoFiles,
+} from '../theme/bot-theme.js';
 import type { AppUseCases, BotCommand } from './command-types.js';
 
 const serverStatsBuilder = new SlashCommandBuilder()
@@ -40,10 +43,11 @@ export const serverStatsCommand: BotCommand = {
         interaction.guildId,
         targetRole?.id ?? null,
       ),
-      buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
+      buildGatewayPublicVisuals(interaction),
     ]);
     await interaction.editReply({
       embeds: [formatServerStatsEmbed(counts, undefined, visuals)],
+      files: getGatewayBannerVideoFiles(visuals),
     });
   },
 };
@@ -66,17 +70,20 @@ async function executeDownloaderCommand(
       scope,
       maxAttachmentBytes: resolveGuildAttachmentLimitBytes(interaction.guild?.premiumTier),
     }),
-    buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
+    buildGatewayPublicVisuals(interaction),
   ]);
   const formatted = formatDownloadedMediaMessage(result, visuals);
   const reply = await interaction.editReply({
     embeds: formatted.embeds,
     components: formatted.components,
-    files: formatted.files.map((file) =>
-      new AttachmentBuilder(Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data), {
-        name: file.name,
-      }),
-    ),
+    files: [
+      ...formatted.files.map((file) =>
+        new AttachmentBuilder(Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data), {
+          name: file.name,
+        }),
+      ),
+      ...getGatewayBannerVideoFiles(visuals),
+    ],
   });
   if (formatted.attachmentDownloadLabel) {
     const attachmentUrl = reply.attachments.first()?.url;

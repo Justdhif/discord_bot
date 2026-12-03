@@ -23,7 +23,10 @@ import {
   formatTempVoiceSetupBuilderMessage,
 } from '../formatters/admin.formatter.js';
 import { formatSuccessEmbed } from '../formatters/common.formatter.js';
-import type { PublicEmbedVisuals } from '../theme/bot-theme.js';
+import {
+  getGatewayBannerVideoFiles,
+  type PublicEmbedVisuals,
+} from '../theme/bot-theme.js';
 import type { ExtractedModalData } from './manage-hub-handler.js';
 
 export const TEMP_VOICE_PREFIX = 'tv:';
@@ -106,9 +109,10 @@ export async function publishGatewayTempVoicePanel(params: {
   if (!controlChannel || !controlChannel.isSendable()) {
     throw new ValidationError('Channel kontrol Temp Voice tidak mendukung pengiriman pesan.');
   }
-  const panelMsg = await controlChannel.send(
-    formatTempVoiceControlMessage(params.guild.name, params.setup.hubChannelId, params.visuals),
-  );
+  const panelMsg = await controlChannel.send({
+    ...formatTempVoiceControlMessage(params.guild.name, params.setup.hubChannelId, params.visuals),
+    files: getGatewayBannerVideoFiles(params.visuals),
+  });
   await params.useCases.manageTempVoice.saveConfig({
     guildId: params.guild.id,
     hubChannelId: params.setup.hubChannelId,

@@ -30,7 +30,6 @@ export interface AppUseCases {
   moderateMember: ModerateMemberUseCase;
   manageBotProfile: ManageBotProfileUseCase;
   accessPolicy: CommandAccessPolicy;
-  embedGifUrl?: string | null;
 }
 
 export interface BotCommand {

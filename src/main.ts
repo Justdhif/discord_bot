@@ -95,7 +95,6 @@ async function bootstrap(): Promise<void> {
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
     manageDownloader: new ManageDownloaderUseCase(downloaderRepo, gateway, downloaderClient),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
-    embedGifUrl: env.embedGifUrl,
   };
 
   registerEvents(client, useCases, inviteCache);

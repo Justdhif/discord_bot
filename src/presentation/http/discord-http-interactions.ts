@@ -80,6 +80,12 @@ import {
   tryHandleManageFastInteraction,
 } from '../helpers/manage-hub-handler.js';
 import {
+  buildRolePanelModal,
+  prepareRolePanelFromModal,
+  ROLE_PANEL_MODAL_ID,
+} from '../helpers/role-panel-handler.js';
+import { loadBotBannerVideo } from '../helpers/bot-banner-video.js';
+import {
   applyStatsBuilderUiSelection,
   handleStatsBuilderComponent,
   isStatsUpdateAction,
@@ -112,6 +118,7 @@ import {
   TEMP_VOICE_PREFIX,
 } from '../helpers/temp-voice-handler.js';
 import {
+  getHttpBannerVideoFiles,
   type PublicEmbedVisuals,
   resolveMemberRoleVisuals,
   type RoleVisualSource,
@@ -191,6 +198,33 @@ export function tryExecuteFastHttpInteraction(
           embeds: panel.embeds.map((e) => e.toJSON()),
           components: panel.components.map((c) => c.toJSON()),
           flags: MessageFlags.Ephemeral,
+        },
+      };
+    }
+
+    if (
+      interaction.type === InteractionType.ApplicationCommand &&
+      interaction.data.name === 'role-panel'
+    ) {
+      const guildId = interaction.guild_id;
+      const member = interaction.member;
+      if (!guildId || !member) {
+        throw new ValidationError('Command ini hanya dapat dijalankan di dalam server.');
+      }
+      assertCommandAllowed({
+        userId: member.user.id,
+        memberPermissionBits: member.permissions ? BigInt(member.permissions) : null,
+        requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS['role-panel'] ?? null,
+        policy,
+      });
+
+      const modal = buildRolePanelModal().toJSON();
+      return {
+        type: InteractionResponseType.Modal,
+        data: {
+          custom_id: modal.custom_id,
+          title: modal.title,
+          components: modal.components,
         },
       };
     }
@@ -560,7 +594,6 @@ async function fetchHttpPublicVisuals(
   guildId: string,
   member: { user: APIUser; roles?: readonly string[] },
   guildInfo: { name: string; iconUrl: string | null },
-  gifUrl?: string | null,
 ): Promise<PublicEmbedVisuals> {
   const rawRoles = await rest.get(Routes.guildRoles(guildId)).catch(() => null);
   const memberRoleIds = new Set(member.roles ?? []);
@@ -586,7 +619,7 @@ async function fetchHttpPublicVisuals(
     roleIconUrl,
     roleColorHex,
     guildIconUrl: guildInfo.iconUrl,
-    gifUrl,
+    bannerVideo: await loadBotBannerVideo(),
   };
 }
 
@@ -596,6 +629,7 @@ async function sendChannelPayload(
   payload: {
     embeds: EmbedBuilder[];
     components?: Array<{ toJSON(): unknown }>;
+    files?: Array<{ name: string; data: Uint8Array; contentType?: string }>;
   },
 ): Promise<{ id: string }> {
   const sent = (await rest.post(Routes.channelMessages(channelId), {
@@ -603,6 +637,10 @@ async function sendChannelPayload(
       embeds: payload.embeds.map((e) => e.toJSON()),
       components: payload.components?.map((c) => c.toJSON()),
     },
+    files: payload.files?.map((file) => ({
+      ...file,
+      data: Buffer.from(file.data),
+    })),
   })) as { id: string };
   return sent;
 }
@@ -624,13 +662,19 @@ async function publishHttpTempVoicePanel(params: {
         params.guildId,
         params.member,
         params.guildInfo,
-        params.runtime.useCases.embedGifUrl,
       )
     : undefined;
   const sent = await sendChannelPayload(
     params.runtime.rest,
     params.setup.controlChannelId,
-    formatTempVoiceControlMessage(params.guildInfo.name, params.setup.hubChannelId, visuals),
+    {
+      ...formatTempVoiceControlMessage(
+        params.guildInfo.name,
+        params.setup.hubChannelId,
+        visuals,
+      ),
+      files: getHttpBannerVideoFiles(visuals),
+    },
   );
   await params.runtime.useCases.manageTempVoice.saveConfig({
     guildId: params.guildId,
@@ -659,7 +703,6 @@ async function publishHttpDownloaderPanel(params: {
         params.guildId,
         params.member,
         params.guildInfo,
-        params.runtime.useCases.embedGifUrl,
       )
     : undefined;
   const targets: Array<{ scope: DownloaderChannelScope; channelId: string }> = [
@@ -672,7 +715,15 @@ async function publishHttpDownloaderPanel(params: {
       sendChannelPayload(
         params.runtime.rest,
         target.channelId,
-        formatDownloaderPanelMessage(params.guildInfo.name, target.channelId, visuals, target.scope),
+        {
+          ...formatDownloaderPanelMessage(
+            params.guildInfo.name,
+            target.channelId,
+            visuals,
+            target.scope,
+          ),
+          files: getHttpBannerVideoFiles(visuals),
+        },
       ),
     ),
   );
@@ -722,12 +773,15 @@ async function handleChatCommand(
       fetchGuildSummary(rest, guildId),
       useCases.configureGuild.setVerifyConfig(guildId, channelId, roleId),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
 
     await sendChannelPayload(
       rest,
       channelId,
-      formatVerifyPanelMessage(guildInfo.name, roleId, title, description, visuals),
+      {
+        ...formatVerifyPanelMessage(guildInfo.name, roleId, title, description, visuals),
+        files: getHttpBannerVideoFiles(visuals),
+      },
     );
     return {
       embeds: [
@@ -934,19 +988,22 @@ async function handleChatCommand(
         mode: 'select',
       }),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
 
     const sent = await sendChannelPayload(
       rest,
       channelId,
-      formatSelfRolePanelMessage({
-        guildName: guildInfo.name,
-        title: prepared.title,
-        description: prepared.description,
-        mode: prepared.mode,
-        roles: prepared.roles,
-        visuals,
-      }),
+      {
+        ...formatSelfRolePanelMessage({
+          guildName: guildInfo.name,
+          title: prepared.title,
+          description: prepared.description,
+          mode: prepared.mode,
+          roles: prepared.roles,
+          visuals,
+        }),
+        files: getHttpBannerVideoFiles(visuals),
+      },
     );
 
     await useCases.manageRoles.saveSelfRolePanel({
@@ -975,9 +1032,10 @@ async function handleChatCommand(
       fetchGuildSummary(rest, guildId),
       useCases.configureGuild.getServerStatsSnapshot(guildId, targetRoleId),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
     return {
       embeds: [formatServerStatsEmbed(counts, undefined, visuals).toJSON()],
+      files: getHttpBannerVideoFiles(visuals),
     };
   }
 
@@ -1003,13 +1061,13 @@ async function handleChatCommand(
         scope,
         maxAttachmentBytes: resolveGuildAttachmentLimitBytes(guildInfo.premiumTier),
       }),
-      fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl),
+      fetchHttpPublicVisuals(rest, guildId, member, guildInfo),
     ]);
     const formatted = formatDownloadedMediaMessage(result, visuals);
     return {
       embeds: formatted.embeds.map((e) => e.toJSON()),
       components: formatted.components.map((c) => c.toJSON()),
-      files: formatted.files,
+      files: [...formatted.files, ...getHttpBannerVideoFiles(visuals)],
       attachmentDownloadLabel: formatted.attachmentDownloadLabel,
     };
   }
@@ -1026,10 +1084,11 @@ async function handleChatCommand(
         reason: options.getString('reason'),
       }),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
     const targetTag = target ? formatUserTag(target) : targetId;
     return {
       embeds: [formatKickEmbed(targetTag, targetId, actor.id, reason, visuals).toJSON()],
+      files: getHttpBannerVideoFiles(visuals),
     };
   }
 
@@ -1363,6 +1422,66 @@ export async function executeHttpInteraction(
       if (!guildId || !userId) {
         throw new ValidationError('Form ini hanya dapat digunakan di dalam server.');
       }
+      if (modal.data.custom_id === ROLE_PANEL_MODAL_ID) {
+        const memberPerms = modal.member?.permissions
+          ? BigInt(modal.member.permissions)
+          : null;
+        assertCommandAllowed({
+          userId,
+          memberPermissionBits: memberPerms,
+          requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS['role-panel'] ?? null,
+          policy: runtime.useCases.accessPolicy,
+        });
+
+        const [guildInfo, prepared] = await Promise.all([
+          fetchGuildSummary(runtime.rest, guildId),
+          prepareRolePanelFromModal(
+            guildId,
+            extractModalData(modal),
+            runtime.useCases.manageRoles,
+          ),
+        ]);
+        const visuals = modal.member
+          ? await fetchHttpPublicVisuals(
+              runtime.rest,
+              guildId,
+              modal.member,
+              guildInfo,
+            )
+          : undefined;
+        const sent = await sendChannelPayload(
+          runtime.rest,
+          prepared.channelId,
+          {
+            ...formatSelfRolePanelMessage({
+              guildName: guildInfo.name,
+              title: prepared.title,
+              description: prepared.description,
+              mode: prepared.mode,
+              roles: prepared.roles,
+              visuals,
+            }),
+            files: getHttpBannerVideoFiles(visuals),
+          },
+        );
+        await runtime.useCases.manageRoles.saveSelfRolePanel({
+          guildId,
+          channelId: prepared.channelId,
+          messageId: sent.id,
+          title: prepared.title,
+          description: prepared.description,
+          mode: prepared.mode,
+          roles: prepared.roles,
+        });
+        return {
+          embeds: [
+            formatSuccessEmbed(
+              'Self-Role Panel Posted',
+              `Panel **${prepared.title}** (\`${prepared.roles.length}\` role) berhasil dikirim ke <#${prepared.channelId}>.`,
+            ).toJSON(),
+          ],
+        };
+      }
       if (modal.data.custom_id.startsWith(DOWNLOADER_PREFIX)) {
         const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
         const visuals = modal.member
@@ -1371,7 +1490,6 @@ export async function executeHttpInteraction(
               guildId,
               modal.member,
               guildInfo,
-              runtime.useCases.embedGifUrl,
             )
           : undefined;
         const result = await handleDownloaderModalSubmit({
@@ -1387,7 +1505,7 @@ export async function executeHttpInteraction(
         return {
           embeds: result.embeds.map((e) => e.toJSON()),
           components: result.components.map((c) => c.toJSON()),
-          files: result.files,
+          files: [...result.files, ...getHttpBannerVideoFiles(visuals)],
           attachmentDownloadLabel: result.attachmentDownloadLabel,
         };
       }

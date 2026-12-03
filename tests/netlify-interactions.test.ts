@@ -33,10 +33,12 @@ import {
   createThemeEmbed,
   DEFAULT_ROLE_ICON_URL,
   emojiToTwemojiUrl,
+  getHttpBannerVideoFiles,
   GLYPHS,
   heading,
   resolveMemberRoleVisuals,
 } from '../src/presentation/theme/bot-theme.js';
+import { ROLE_PANEL_MODAL_ID } from '../src/presentation/helpers/role-panel-handler.js';
 
 describe('Netlify HTTP interactions & signature verification', () => {
   it('verifies Ed25519 Discord signatures and rejects tampered payloads', () => {
@@ -87,6 +89,30 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(isEphemeralHttpInteraction(publicCmd), false);
     assert.equal(isEphemeralHttpInteraction(adminCmd), true);
     assert.equal(isEphemeralHttpInteraction(component), true);
+  });
+
+  it('opens the role panel modal for members with role management permission', () => {
+    const interaction = {
+      id: 'role-panel-modal',
+      application_id: 'app',
+      token: 'token',
+      version: 1,
+      type: InteractionType.ApplicationCommand,
+      guild_id: 'guild',
+      member: {
+        permissions: PermissionFlagsBits.ManageRoles.toString(),
+        user: { id: 'manager', username: 'manager', discriminator: '0', avatar: null },
+      },
+      data: { id: 'command', name: 'role-panel', type: 1 },
+    } as unknown as APIInteraction;
+
+    const response = tryExecuteFastHttpInteraction(interaction, {
+      allowedUserIds: new Set<string>(),
+    });
+
+    assert.equal(response?.type, InteractionResponseType.Modal);
+    assert.equal(response?.data.custom_id, ROLE_PANEL_MODAL_ID);
+    assert.equal(response?.data.components?.length, 4);
   });
 
   it('routes the lyrics button through the message-update worker, not a modal', async () => {
@@ -361,25 +387,31 @@ describe('Netlify HTTP interactions & signature verification', () => {
     );
     assert.equal(customIconResult.roleColorHex, 0xa855f7);
 
+    const visuals = {
+      actorId: '123456',
+      actorUsername: 'didip0644_14058',
+      roleIconUrl: priorityResult.roleIconUrl,
+      roleColorHex: priorityResult.roleColorHex,
+      guildIconUrl: 'https://cdn.discordapp.com/icons/g1/icon.png',
+      bannerVideo: new Uint8Array([0, 1, 2]),
+    };
     const embed = applyPublicEmbedVisuals(
       createThemeEmbed('info', 'Panel').setDescription('Konten panel'),
-      {
-        actorId: '123456',
-        actorUsername: 'didip0644_14058',
-        roleIconUrl: priorityResult.roleIconUrl,
-        roleColorHex: priorityResult.roleColorHex,
-        guildIconUrl: 'https://cdn.discordapp.com/icons/g1/icon.png',
-      },
+      visuals,
     ).toJSON();
 
     assert.equal(embed.author?.name, 'didip0644_14058');
     assert.equal(embed.author?.icon_url, emojiToTwemojiUrl('👑'));
     assert.equal(embed.color, 0xf59e0b);
     assert.ok(embed.description?.includes('<@123456>'));
-    assert.equal(
-      embed.image?.url,
-      'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif',
-    );
+    assert.equal(embed.image, undefined);
+    assert.deepEqual(getHttpBannerVideoFiles(visuals), [
+      {
+        name: 'bot-banner.mp4',
+        data: visuals.bannerVideo,
+        contentType: 'video/mp4',
+      },
+    ]);
   });
 
   it('handles interactive /category, /channel, and /role direct modals and delete dropdown', async () => {

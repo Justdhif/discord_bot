@@ -1,8 +1,13 @@
 import {
+  AttachmentBuilder,
   type ChatInputCommandInteraction,
   EmbedBuilder,
 } from 'discord.js';
 import { sanitizeSingleEmoji } from '../../application/validation/channel-naming.js';
+import {
+  BOT_BANNER_VIDEO_NAME,
+  loadBotBannerVideo,
+} from '../helpers/bot-banner-video.js';
 
 export const THEME_COLORS = {
   surface: 0x2b2d31,
@@ -98,7 +103,7 @@ export interface PublicEmbedVisuals {
   roleIconUrl?: string | null;
   roleColorHex?: number | null;
   guildIconUrl?: string | null;
-  gifUrl?: string | null;
+  bannerVideo?: Uint8Array;
 }
 
 const DEFAULT_ROLE_EMOJI = '⚪';
@@ -112,9 +117,6 @@ export function emojiToTwemojiUrl(emoji: string): string {
 }
 
 export const DEFAULT_ROLE_ICON_URL = emojiToTwemojiUrl(DEFAULT_ROLE_EMOJI);
-export const DEFAULT_EMBED_BANNER_GIF_URL =
-  'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif';
-
 export function resolveMemberRoleVisuals(
   roles: readonly RoleVisualSource[],
   guildId: string,
@@ -151,7 +153,6 @@ export function resolveMemberRoleVisuals(
 
 export async function buildGatewayPublicVisuals(
   interaction: Pick<ChatInputCommandInteraction, 'guild' | 'guildId' | 'user' | 'member'>,
-  gifUrl?: string | null,
 ): Promise<PublicEmbedVisuals> {
   const guild = interaction.guild;
   const member =
@@ -191,8 +192,30 @@ export async function buildGatewayPublicVisuals(
     roleIconUrl,
     roleColorHex,
     guildIconUrl: guild?.iconURL({ size: 256 }) ?? null,
-    gifUrl,
+    bannerVideo: await loadBotBannerVideo(),
   };
+}
+
+export function getGatewayBannerVideoFiles(visuals?: PublicEmbedVisuals): AttachmentBuilder[] {
+  if (!visuals?.bannerVideo) return [];
+  return [
+    new AttachmentBuilder(Buffer.from(visuals.bannerVideo), {
+      name: BOT_BANNER_VIDEO_NAME,
+    }),
+  ];
+}
+
+export function getHttpBannerVideoFiles(
+  visuals?: PublicEmbedVisuals,
+): Array<{ name: string; data: Uint8Array; contentType: string }> {
+  if (!visuals?.bannerVideo) return [];
+  return [
+    {
+      name: BOT_BANNER_VIDEO_NAME,
+      data: visuals.bannerVideo,
+      contentType: 'video/mp4',
+    },
+  ];
 }
 
 export function applyPublicEmbedVisuals(
@@ -223,15 +246,5 @@ export function applyPublicEmbedVisuals(
     embed.setThumbnail(rightThumbnail);
   }
 
-  const siteUrl = process.env.URL?.trim();
-  const defaultGif =
-    siteUrl && /^https:\/\//i.test(siteUrl)
-      ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
-      : DEFAULT_EMBED_BANNER_GIF_URL;
-  const envDisabled = /^(off|none|false)$/i.test(process.env.BOT_EMBED_GIF_URL?.trim() ?? '');
-  const resolvedGif = visuals.gifUrl ?? (envDisabled ? null : defaultGif);
-  if (resolvedGif && /^https:\/\//i.test(resolvedGif)) {
-    embed.setImage(resolvedGif);
-  }
   return embed;
 }

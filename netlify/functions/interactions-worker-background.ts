@@ -132,7 +132,6 @@ export default async function handler(req: Request): Promise<Response> {
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
     manageDownloader: new ManageDownloaderUseCase(downloaderRepo, gateway, downloaderClient),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
-    embedGifUrl: env.embedGifUrl,
   };
 
   try {

@@ -4,7 +4,10 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { formatKickEmbed } from '../formatters/admin.formatter.js';
-import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
+import {
+  buildGatewayPublicVisuals,
+  getGatewayBannerVideoFiles,
+} from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
 const builder = new SlashCommandBuilder()
@@ -35,13 +38,14 @@ export const kickCommand: BotCommand = {
         targetId: target.id,
         reason: reasonInput,
       }),
-      buildGatewayPublicVisuals(interaction, useCases.embedGifUrl),
+      buildGatewayPublicVisuals(interaction),
     ]);
 
     await interaction.editReply({
       embeds: [
         formatKickEmbed(target.tag, target.id, interaction.user.id, reason, visuals),
       ],
+      files: getGatewayBannerVideoFiles(visuals),
     });
   },
 };
