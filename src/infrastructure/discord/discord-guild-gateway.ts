@@ -16,7 +16,6 @@ import { buildStatChannelDisplayName } from '../../application/validation/server
 import type {
   BotActivityKind,
   BotPresenceConfig,
-  BotPresenceUpdateResult,
 } from '../../domain/entities/bot-profile.js';
 import {
   DomainError,
@@ -858,7 +857,7 @@ export class DiscordGuildGateway implements DiscordGateway {
     }
   }
 
-  async updateBotPresence(config: BotPresenceConfig): Promise<BotPresenceUpdateResult> {
+  async updateBotPresence(config: BotPresenceConfig): Promise<BotPresenceConfig> {
     const botUser = this.requireClientUser();
     const activities = config.activityText
       ? [
@@ -875,7 +874,7 @@ export class DiscordGuildGateway implements DiscordGateway {
       activities,
     });
 
-    return { config, applied: true };
+    return config;
   }
 
   private requireClientUser() {

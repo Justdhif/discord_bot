@@ -6,7 +6,7 @@ import { ValidationError } from '../src/domain/errors/domain-error.js';
 import type { BotPresenceRepository } from '../src/domain/repositories/bot-presence.repository.js';
 import type { DiscordGateway } from '../src/domain/services/discord-gateway.js';
 
-function createMocks(presenceApplied = true) {
+function createMocks() {
   let savedPresence: BotPresenceConfig | null = null;
   const gatewayCalls: Array<{ method: string; args: unknown[] }> = [];
 
@@ -39,7 +39,7 @@ function createMocks(presenceApplied = true) {
     },
     async updateBotPresence(config: BotPresenceConfig) {
       gatewayCalls.push({ method: 'updateBotPresence', args: [config] });
-      return { config, applied: presenceApplied };
+      return config;
     },
   } as unknown as DiscordGateway;
 
@@ -47,9 +47,6 @@ function createMocks(presenceApplied = true) {
     useCase: new ManageBotProfileUseCase(gateway, presenceRepo),
     gatewayCalls,
     getSavedPresence: () => savedPresence,
-    setSavedPresence: (config: BotPresenceConfig) => {
-      savedPresence = config;
-    },
   };
 }
 
@@ -109,12 +106,9 @@ describe('ManageBotProfileUseCase', () => {
       clearActivity: false,
     });
     assert.deepEqual(first, {
-      config: {
-        status: 'dnd',
-        activityType: 'watching',
-        activityText: 'Server Logs',
-      },
-      applied: true,
+      status: 'dnd',
+      activityType: 'watching',
+      activityText: 'Server Logs',
     });
 
     const second = await useCase.updatePresence({
@@ -124,17 +118,14 @@ describe('ManageBotProfileUseCase', () => {
       clearActivity: false,
     });
     assert.deepEqual(second, {
-      config: {
-        status: 'idle',
-        activityType: 'watching',
-        activityText: 'Server Logs',
-      },
-      applied: true,
+      status: 'idle',
+      activityType: 'watching',
+      activityText: 'Server Logs',
     });
 
     const restored = await useCase.restorePresence();
     assert.deepEqual(restored, getSavedPresence());
-    assert.equal(gatewayCalls.filter((c) => c.method === 'updateBotPresence').length, 2);
+    assert.equal(gatewayCalls.filter((c) => c.method === 'updateBotPresence').length, 3);
 
     const cleared = await useCase.updatePresence({
       status: null,
@@ -142,37 +133,10 @@ describe('ManageBotProfileUseCase', () => {
       activityText: null,
       clearActivity: true,
     });
-    assert.deepEqual(cleared.config, {
+    assert.deepEqual(cleared, {
       status: 'idle',
       activityType: null,
       activityText: null,
     });
-  });
-
-  it('applies presence queued by the HTTP worker and avoids repeating unchanged updates', async () => {
-    const { useCase, gatewayCalls, setSavedPresence } = createMocks();
-    const queuedPresence: BotPresenceConfig = {
-      status: 'online',
-      activityType: 'playing',
-      activityText: 'v6.1.8',
-    };
-    setSavedPresence(queuedPresence);
-
-    assert.deepEqual(await useCase.restorePresence(), queuedPresence);
-    assert.deepEqual(await useCase.restorePresence(), queuedPresence);
-    assert.equal(gatewayCalls.filter((call) => call.method === 'updateBotPresence').length, 1);
-  });
-
-  it('returns queued status when the gateway is unavailable in serverless mode', async () => {
-    const { useCase, getSavedPresence } = createMocks(false);
-    const result = await useCase.updatePresence({
-      status: 'online',
-      activityType: 'playing',
-      activityText: 'v6.1.8',
-      clearActivity: false,
-    });
-
-    assert.equal(result.applied, false);
-    assert.deepEqual(result.config, getSavedPresence());
   });
 });

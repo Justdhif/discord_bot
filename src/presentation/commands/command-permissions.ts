@@ -10,7 +10,6 @@ export const PUBLIC_SLASH_COMMANDS = new Set([
 ]);
 
 export const COMMAND_REQUIRED_PERMISSIONS: Record<string, bigint> = {
-  'bot-presence': PermissionFlagsBits.ManageChannels,
   'setup-verify': PermissionFlagsBits.ManageGuild,
   'setup-stats': PermissionFlagsBits.ManageGuild,
   'setup-status': PermissionFlagsBits.ManageGuild,

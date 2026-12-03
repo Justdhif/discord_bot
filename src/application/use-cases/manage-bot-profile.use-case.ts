@@ -1,7 +1,6 @@
 import type {
   BotActivityKind,
   BotPresenceConfig,
-  BotPresenceUpdateResult,
   BotPresenceStatus,
 } from '../../domain/entities/bot-profile.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
@@ -46,8 +45,6 @@ export interface UpdateBotPresenceInput {
 }
 
 export class ManageBotProfileUseCase {
-  private appliedPresence: BotPresenceConfig | null = null;
-
   constructor(
     private readonly gateway: DiscordGateway,
     private readonly presenceRepo: BotPresenceRepository,
@@ -120,7 +117,7 @@ export class ManageBotProfileUseCase {
     return { bannerUrl: result.bannerUrl, reset: false };
   }
 
-  async updatePresence(input: UpdateBotPresenceInput): Promise<BotPresenceUpdateResult> {
+  async updatePresence(input: UpdateBotPresenceInput): Promise<BotPresenceConfig> {
     if (!input.status && !input.activityType && !input.activityText && !input.clearActivity) {
       throw new ValidationError(
         'Isi minimal satu perubahan: `status`, `activity_type`/`activity_text`, atau `clear_activity`.',
@@ -159,25 +156,13 @@ export class ManageBotProfileUseCase {
       activityText,
     };
 
-    const result = await this.gateway.updateBotPresence(nextConfig);
-    const saved = await this.presenceRepo.savePresence(result.config);
-    if (result.applied) this.appliedPresence = result.config;
-    return { config: saved, applied: result.applied };
+    const applied = await this.gateway.updateBotPresence(nextConfig);
+    return this.presenceRepo.savePresence(applied);
   }
 
   async restorePresence(): Promise<BotPresenceConfig | null> {
     const saved = await this.presenceRepo.findPresence();
     if (!saved) return null;
-    if (
-      this.appliedPresence?.status === saved.status &&
-      this.appliedPresence.activityType === saved.activityType &&
-      this.appliedPresence.activityText === saved.activityText
-    ) {
-      return saved;
-    }
-
-    const result = await this.gateway.updateBotPresence(saved);
-    if (result.applied) this.appliedPresence = result.config;
-    return result.config;
+    return this.gateway.updateBotPresence(saved);
   }
 }

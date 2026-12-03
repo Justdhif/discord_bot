@@ -24,10 +24,6 @@ import {
   type DownloaderChannelScope,
   resolveGuildAttachmentLimitBytes,
 } from '../../domain/entities/downloader.js';
-import type {
-  BotActivityKind,
-  BotPresenceStatus,
-} from '../../domain/entities/bot-profile.js';
 import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
 import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import {
@@ -45,7 +41,6 @@ import {
 import type { AppUseCases } from '../commands/command-types.js';
 import {
   formatCleanupResultEmbed,
-  formatBotPresenceEmbed,
   formatKickEmbed,
   formatSelfRolePanelMessage,
   formatServerStatsEmbed,
@@ -717,18 +712,6 @@ async function handleChatCommand(
     interaction.data.resolved?.users,
   );
   const { useCases, rest } = runtime;
-
-  if (commandName === 'bot-presence') {
-    const result = await useCases.manageBotProfile.updatePresence({
-      status: options.getString('status') as BotPresenceStatus | null,
-      activityType: options.getString('activity_type') as BotActivityKind | null,
-      activityText: options.getString('activity_text'),
-      clearActivity: options.getBoolean('clear_activity') ?? false,
-    });
-    return {
-      embeds: [formatBotPresenceEmbed(result.config, result.applied).toJSON()],
-    };
-  }
 
   if (commandName === 'setup-verify') {
     const channelId = options.getRequiredSnowflake('channel');

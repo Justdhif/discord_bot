@@ -4,7 +4,6 @@ import {
   channelCommand,
   cleanupServerCommand,
 } from './channel.command.js';
-import { botPresenceCommand } from './bot-presence.command.js';
 import type { BotCommand } from './command-types.js';
 import {
   downloadCommand,
@@ -30,7 +29,6 @@ import {
 } from './setup.command.js';
 
 export const BOT_COMMANDS: BotCommand[] = [
-  botPresenceCommand,
   setupVerifyCommand,
   setupStatsCommand,
   setupStatusCommand,

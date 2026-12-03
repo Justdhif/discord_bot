@@ -7,8 +7,3 @@ export interface BotPresenceConfig {
   activityType: BotActivityKind | null;
   activityText: string | null;
 }
-
-export interface BotPresenceUpdateResult {
-  config: BotPresenceConfig;
-  applied: boolean;
-}

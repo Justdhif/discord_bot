@@ -543,10 +543,7 @@ export function formatBotBannerEmbed(bannerUrl: string | null, reset: boolean): 
   return embed;
 }
 
-export function formatBotPresenceEmbed(
-  config: BotPresenceConfig,
-  applied: boolean,
-): EmbedBuilder {
+export function formatBotPresenceEmbed(config: BotPresenceConfig): EmbedBuilder {
   const activityValue = config.activityText
     ? `**${ACTIVITY_LABELS[config.activityType ?? 'playing']}** \`${config.activityText}\``
     : '`Tidak ada aktivitas`';
@@ -558,11 +555,7 @@ export function formatBotPresenceEmbed(
       `${GLYPHS.pointer} **Status:** \`${STATUS_LABELS[config.status]}\``,
       `${GLYPHS.branch} **Aktivitas:** ${activityValue}`,
       '',
-      subtext(
-        applied
-          ? 'Status tersimpan dan langsung diterapkan.'
-          : 'Status tersimpan dan akan diterapkan saat Gateway bot menyinkronkan perubahan.',
-      ),
+      subtext('Status tersimpan di database dan otomatis dipulihkan saat bot restart.'),
     ].join('\n'),
   );
 }
