@@ -40,7 +40,7 @@ export const serverStatsCommand: BotCommand = {
         interaction.guildId,
         targetRole?.id ?? null,
       ),
-      buildGatewayPublicVisuals(interaction),
+      buildGatewayPublicVisuals(interaction, useCases.configureGuild),
     ]);
     await interaction.editReply({
       embeds: [formatServerStatsEmbed(counts, undefined, visuals)],

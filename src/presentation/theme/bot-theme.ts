@@ -13,7 +13,14 @@ export const THEME_COLORS = {
 } as const;
 
 export const DEFAULT_EMBED_BANNER_GIF_URL =
-  'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif';
+  'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif?v=2';
+
+export function resolveDefaultEmbedBannerGifUrl(): string {
+  const siteUrl = process.env.URL?.trim();
+  return siteUrl && /^https:\/\//i.test(siteUrl)
+    ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif?v=2`
+    : DEFAULT_EMBED_BANNER_GIF_URL;
+}
 
 export const GLYPHS = {
   anchor: '◈',
@@ -101,6 +108,7 @@ export interface PublicEmbedVisuals {
   roleIconUrl?: string | null;
   roleColorHex?: number | null;
   guildIconUrl?: string | null;
+  bannerImageUrl?: string | null;
 }
 
 const DEFAULT_ROLE_EMOJI = '⚪';
@@ -148,14 +156,25 @@ export function resolveMemberRoleVisuals(
   };
 }
 
+export interface EmbedBannerConfigSource {
+  getConfig(guildId: string): Promise<{ embedBannerUrl: string | null }>;
+}
+
 export async function buildGatewayPublicVisuals(
   interaction: Pick<ChatInputCommandInteraction, 'guild' | 'guildId' | 'user' | 'member'>,
+  configureGuild?: EmbedBannerConfigSource,
 ): Promise<PublicEmbedVisuals> {
   const guild = interaction.guild;
-  const member =
-    interaction.member ??
-    guild?.members.cache.get(interaction.user.id) ??
-    (guild ? await guild.members.fetch(interaction.user.id).catch(() => null) : null);
+  const [member, guildConfig] = await Promise.all([
+    Promise.resolve(
+      interaction.member ??
+        guild?.members.cache.get(interaction.user.id) ??
+        (guild ? guild.members.fetch(interaction.user.id).catch(() => null) : null),
+    ),
+    configureGuild && interaction.guildId
+      ? configureGuild.getConfig(interaction.guildId).catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   const memberRoleIds = new Set(
     member
@@ -189,6 +208,7 @@ export async function buildGatewayPublicVisuals(
     roleIconUrl,
     roleColorHex,
     guildIconUrl: guild?.iconURL({ size: 256 }) ?? null,
+    bannerImageUrl: guildConfig?.embedBannerUrl ?? null,
   };
 }
 
@@ -221,12 +241,9 @@ export function applyPublicEmbedVisuals(
     embed.setThumbnail(rightThumbnail);
   }
 
-  const siteUrl = process.env.URL?.trim();
-  const bannerUrl =
-    siteUrl && /^https:\/\//i.test(siteUrl)
-      ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
-      : DEFAULT_EMBED_BANNER_GIF_URL;
-  if (options.includeBanner !== false) embed.setImage(bannerUrl);
+  if (options.includeBanner !== false) {
+    embed.setImage(visuals.bannerImageUrl ?? resolveDefaultEmbedBannerGifUrl());
+  }
 
   return embed;
 }

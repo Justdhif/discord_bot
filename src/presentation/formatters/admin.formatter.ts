@@ -37,6 +37,7 @@ import {
   createThemeEmbed,
   GLYPHS,
   type PublicEmbedVisuals,
+  resolveDefaultEmbedBannerGifUrl,
   sectionLabel,
   subtext,
 } from '../theme/bot-theme.js';
@@ -562,6 +563,28 @@ export function formatBotPresenceEmbed(config: BotPresenceConfig): EmbedBuilder 
       subtext('Status tersimpan di database dan otomatis dipulihkan saat bot restart.'),
     ].join('\n'),
   );
+}
+
+export function formatEmbedBannerUpdatedEmbed(bannerUrl: string | null): EmbedBuilder {
+  const isCustom = bannerUrl !== null;
+  const previewUrl = bannerUrl ?? resolveDefaultEmbedBannerGifUrl();
+
+  return createThemeEmbed(
+    'success',
+    isCustom ? 'Embed Banner Updated' : 'Embed Banner Reset',
+    GLYPHS.spark,
+  )
+    .setDescription(
+      [
+        `${badge('embed visual')} ${badge(isCustom ? 'custom' : 'default')}`,
+        '',
+        `${GLYPHS.pointer} **Mode:** \`${isCustom ? 'Custom Banner' : 'Default Bot Banner'}\``,
+        `${GLYPHS.branch} **Preview:** Tampil di bawah ini`,
+        '',
+        subtext('Semua embed publik berikutnya di server ini otomatis memakai banner tersebut.'),
+      ].join('\n'),
+    )
+    .setImage(previewUrl);
 }
 
 export function formatCleanupResultEmbed(result: CleanupChannelsResult): EmbedBuilder {

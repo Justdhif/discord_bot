@@ -79,6 +79,36 @@ export class ConfigureGuildUseCase {
     return updated;
   }
 
+  async setEmbedBannerUrl(guildId: string, bannerUrl: string | null): Promise<GuildConfig> {
+    const validatedUrl =
+      bannerUrl === null ? null : validateOptionalBannerUrl(bannerUrl, 'banner embed');
+    const config = await this.configRepo.getByGuildId(guildId);
+    const updated: GuildConfig = { ...config, embedBannerUrl: validatedUrl };
+    await this.configRepo.upsert(updated);
+    return updated;
+  }
+
+  async updateEmbedBanner(input: {
+    guildId: string;
+    url?: string | null;
+    attachment?: { url: string; contentType?: string | null } | null;
+    reset?: boolean | null;
+  }): Promise<GuildConfig> {
+    if (input.reset) return this.setEmbedBannerUrl(input.guildId, null);
+    if (input.attachment) {
+      if (input.attachment.contentType && !input.attachment.contentType.startsWith('image/')) {
+        throw new ValidationError('File banner harus berupa gambar atau GIF (`image/*`).');
+      }
+      return this.setEmbedBannerUrl(input.guildId, input.attachment.url);
+    }
+    if (input.url && input.url.trim().length > 0) {
+      return this.setEmbedBannerUrl(input.guildId, input.url);
+    }
+    throw new ValidationError(
+      'Isi opsi `url`, lampirkan `file` GIF/gambar, atau aktifkan `reset: True`.',
+    );
+  }
+
   async setVerifyConfig(
     guildId: string,
     channelId: string,

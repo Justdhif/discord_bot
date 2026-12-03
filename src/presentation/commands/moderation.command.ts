@@ -35,7 +35,7 @@ export const kickCommand: BotCommand = {
         targetId: target.id,
         reason: reasonInput,
       }),
-      buildGatewayPublicVisuals(interaction),
+      buildGatewayPublicVisuals(interaction, useCases.configureGuild),
     ]);
 
     await interaction.editReply({

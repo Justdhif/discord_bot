@@ -13,6 +13,7 @@ export interface GuildConfig {
   statsTotalChannelId: string | null;
   statsHumansChannelId: string | null;
   statsBotsChannelId: string | null;
+  embedBannerUrl: string | null;
 }
 
 export function createEmptyGuildConfig(guildId: string): GuildConfig {
@@ -31,5 +32,6 @@ export function createEmptyGuildConfig(guildId: string): GuildConfig {
     statsTotalChannelId: null,
     statsHumansChannelId: null,
     statsBotsChannelId: null,
+    embedBannerUrl: null,
   };
 }

@@ -10,6 +10,7 @@ import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { ServerStatMetric } from '../../domain/services/discord-gateway.js';
 import {
+  formatEmbedBannerUpdatedEmbed,
   formatSetupStatusEmbed,
   formatStatsBuilderMessage,
   formatTempVoiceSetupBuilderMessage,
@@ -187,7 +188,7 @@ export const setupVerifyCommand: BotCommand = {
         channel.id,
         role.id,
       ),
-      buildGatewayPublicVisuals(interaction),
+      buildGatewayPublicVisuals(interaction, useCases.configureGuild),
     ]);
 
     await targetChannel.send(
@@ -292,7 +293,7 @@ export const setupVoiceCommand: BotCommand = {
       controlChannelId: controlChannel?.id ?? null,
     });
 
-    const visuals = await buildGatewayPublicVisuals(interaction);
+    const visuals = await buildGatewayPublicVisuals(interaction, useCases.configureGuild);
     await publishGatewayTempVoicePanel({
       guild: interaction.guild,
       setup: setupResult,
@@ -377,7 +378,7 @@ export const setupDownloaderCommand: BotCommand = {
       parentId: category.id,
     });
 
-    const visuals = await buildGatewayPublicVisuals(interaction);
+    const visuals = await buildGatewayPublicVisuals(interaction, useCases.configureGuild);
     await publishGatewayDownloaderPanel({
       guild: interaction.guild,
       setup: setupResult,
@@ -392,6 +393,54 @@ export const setupDownloaderCommand: BotCommand = {
           `Category <#${setupResult.categoryId}> siap dengan 3 channel khusus:\n• <#${setupResult.spotifyChannelId}> (\`/play\`)\n• <#${setupResult.tiktokChannelId}> (\`/tiktok\`)\n• <#${setupResult.instagramChannelId}> (\`/instagram\`)`,
         ),
       ],
+    });
+  },
+};
+
+const setupBannerBuilder = new SlashCommandBuilder()
+  .setName('setup-banner')
+  .setDescription('Ubah banner GIF/gambar pada bagian bawah embed publik bot')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+  .setContexts(InteractionContextType.Guild)
+  .addStringOption((opt) =>
+    opt
+      .setName('url')
+      .setDescription('URL gambar/GIF https://... (kosongkan jika upload file atau reset)')
+      .setMaxLength(512)
+      .setRequired(false),
+  )
+  .addAttachmentOption((opt) =>
+    opt
+      .setName('file')
+      .setDescription('Upload file GIF/gambar langsung dari perangkat (opsional)')
+      .setRequired(false),
+  )
+  .addBooleanOption((opt) =>
+    opt
+      .setName('reset')
+      .setDescription('Kembalikan ke banner GIF default bawaan bot')
+      .setRequired(false),
+  );
+
+export const setupBannerCommand: BotCommand = {
+  name: 'setup-banner',
+  toJSON: () => setupBannerBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    const url = interaction.options.getString('url');
+    const attachment = interaction.options.getAttachment('file');
+    const reset = interaction.options.getBoolean('reset');
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const updated = await useCases.configureGuild.updateEmbedBanner({
+      guildId: interaction.guildId,
+      url,
+      attachment: attachment ? { url: attachment.url, contentType: attachment.contentType } : null,
+      reset,
+    });
+
+    await interaction.editReply({
+      embeds: [formatEmbedBannerUpdatedEmbed(updated.embedBannerUrl)],
     });
   },
 };

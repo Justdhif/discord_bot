@@ -602,7 +602,7 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     assert.equal(dlRes.files?.length, 1);
     assert.equal(dlRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');
     assert.deepEqual(Buffer.from(dlRes.files?.[0]?.data ?? []), Buffer.from(fakeMp3));
-    assert.ok(dlRes.embeds[0]?.image?.url?.endsWith('/banners/embed-banner.gif'));
+    assert.ok(dlRes.embeds[0]?.image?.url?.includes('/banners/embed-banner.gif'));
     const dlButtons = (dlRes.components?.[0] as { components?: Array<{ custom_id?: string; label?: string }> } | undefined)?.components ?? [];
     assert.equal(dlButtons.length, 2);
     assert.equal(dlButtons[1]?.custom_id, 'dl:l:homesick|wave to earth');

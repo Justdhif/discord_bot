@@ -20,6 +20,7 @@ import {
   takeRoleCommand,
 } from './role.command.js';
 import {
+  setupBannerCommand,
   setupDownloaderCommand,
   setupGreetingCommand,
   setupStatsCommand,
@@ -37,6 +38,7 @@ export const BOT_COMMANDS: BotCommand[] = [
   setupVoiceCommand,
   setupGreetingCommand,
   setupDownloaderCommand,
+  setupBannerCommand,
   categoryCommand,
   channelCommand,
   cleanupServerCommand,

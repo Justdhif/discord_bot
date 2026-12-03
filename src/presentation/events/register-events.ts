@@ -449,7 +449,7 @@ export function registerEvents(
           useCases,
         });
         if (result.tempVoiceSetup) {
-          const visuals = await buildGatewayPublicVisuals(interaction);
+          const visuals = await buildGatewayPublicVisuals(interaction, useCases.configureGuild);
           await publishGatewayTempVoicePanel({
             guild: interaction.guild,
             setup: result.tempVoiceSetup,
@@ -483,7 +483,7 @@ export function registerEvents(
           );
         }
 
-        const visuals = await buildGatewayPublicVisuals(interaction);
+        const visuals = await buildGatewayPublicVisuals(interaction, useCases.configureGuild);
         const sent = await targetChannel.send({
           ...formatSelfRolePanelMessage({
             guildName: interaction.guild.name,
@@ -552,7 +552,7 @@ export function registerEvents(
           hubName: null,
           controlChannelId: null,
         });
-        const visuals = await buildGatewayPublicVisuals(interaction);
+        const visuals = await buildGatewayPublicVisuals(interaction, useCases.configureGuild);
         await publishGatewayTempVoicePanel({
           guild: interaction.guild,
           setup: setupResult,
@@ -633,7 +633,7 @@ export function registerEvents(
           guildId: interaction.guildId,
           parentId: categoryId,
         });
-        const visuals = await buildGatewayPublicVisuals(interaction);
+        const visuals = await buildGatewayPublicVisuals(interaction, useCases.configureGuild);
         await publishGatewayDownloaderPanel({
           guild: interaction.guild,
           setup: setupResult,
@@ -724,7 +724,7 @@ export function registerEvents(
       if (interaction.isModalSubmit() && interaction.customId.startsWith(DOWNLOADER_PREFIX)) {
         if (!interaction.guild || !interaction.guildId) return;
         await interaction.deferReply();
-        const visuals = await buildGatewayPublicVisuals(interaction);
+        const visuals = await buildGatewayPublicVisuals(interaction, useCases.configureGuild);
         const result = await handleDownloaderModalSubmit({
           guildId: interaction.guildId,
           guildName: interaction.guild.name,

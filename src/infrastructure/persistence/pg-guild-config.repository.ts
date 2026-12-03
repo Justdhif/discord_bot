@@ -20,6 +20,7 @@ interface GuildConfigRow {
   stats_total_channel_id: string | null;
   stats_humans_channel_id: string | null;
   stats_bots_channel_id: string | null;
+  embed_banner_url: string | null;
 }
 
 export class PgGuildConfigRepository implements GuildConfigRepository {
@@ -49,6 +50,7 @@ export class PgGuildConfigRepository implements GuildConfigRepository {
       statsTotalChannelId: row.stats_total_channel_id,
       statsHumansChannelId: row.stats_humans_channel_id,
       statsBotsChannelId: row.stats_bots_channel_id,
+      embedBannerUrl: row.embed_banner_url,
     };
   }
 
@@ -69,8 +71,9 @@ export class PgGuildConfigRepository implements GuildConfigRepository {
           stats_category_id,
           stats_total_channel_id,
           stats_humans_channel_id,
-          stats_bots_channel_id
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+          stats_bots_channel_id,
+          embed_banner_url
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
         ON CONFLICT (guild_id) DO UPDATE SET
           welcome_channel_id = EXCLUDED.welcome_channel_id,
           welcome_banner_url = EXCLUDED.welcome_banner_url,
@@ -84,7 +87,8 @@ export class PgGuildConfigRepository implements GuildConfigRepository {
           stats_category_id = EXCLUDED.stats_category_id,
           stats_total_channel_id = EXCLUDED.stats_total_channel_id,
           stats_humans_channel_id = EXCLUDED.stats_humans_channel_id,
-          stats_bots_channel_id = EXCLUDED.stats_bots_channel_id
+          stats_bots_channel_id = EXCLUDED.stats_bots_channel_id,
+          embed_banner_url = EXCLUDED.embed_banner_url
       `,
       [
         config.guildId,
@@ -101,6 +105,7 @@ export class PgGuildConfigRepository implements GuildConfigRepository {
         config.statsTotalChannelId,
         config.statsHumansChannelId,
         config.statsBotsChannelId,
+        config.embedBannerUrl,
       ],
     );
   }

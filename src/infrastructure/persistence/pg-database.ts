@@ -116,5 +116,6 @@ export async function ensurePgSchema(pool: Pool): Promise<void> {
     ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS spotify_channel_id TEXT;
     ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS tiktok_channel_id TEXT;
     ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS instagram_channel_id TEXT;
+    ALTER TABLE guild_configs ADD COLUMN IF NOT EXISTS embed_banner_url TEXT;
   `);
 }

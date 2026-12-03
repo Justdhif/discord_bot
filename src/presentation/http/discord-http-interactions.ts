@@ -1,5 +1,6 @@
 import {
   type APIApplicationCommandInteractionDataOption,
+  type APIAttachment,
   type APIChatInputApplicationCommandInteraction,
   type APIGuild,
   type APIInteraction,
@@ -44,6 +45,7 @@ import {
   formatSelfRolePanelMessage,
   formatServerStatsEmbed,
   formatSetupStatusEmbed,
+  formatEmbedBannerUpdatedEmbed,
   formatStatsBuilderMessage,
   formatTempVoiceControlMessage,
   formatTempVoiceSetupBuilderMessage,
@@ -118,6 +120,7 @@ import {
   TEMP_VOICE_PREFIX,
 } from '../helpers/temp-voice-handler.js';
 import {
+  type EmbedBannerConfigSource,
   type PublicEmbedVisuals,
   resolveMemberRoleVisuals,
   type RoleVisualSource,
@@ -509,6 +512,7 @@ class OptionReader {
   constructor(
     options: APIApplicationCommandInteractionDataOption[] | undefined,
     private readonly resolvedUsers: Record<string, APIUser> = {},
+    private readonly resolvedAttachments: Record<string, APIAttachment> = {},
   ) {
     for (const opt of options ?? []) {
       this.byName.set(opt.name, opt);
@@ -536,6 +540,13 @@ class OptionReader {
   getBoolean(name: string): boolean | null {
     const value = this.getRawValue(name);
     return typeof value === 'boolean' ? value : null;
+  }
+
+  getAttachment(name: string): { url: string; contentType: string | null } | null {
+    const id = this.getSnowflake(name);
+    const attachment = id ? this.resolvedAttachments[id] : undefined;
+    if (!attachment) return null;
+    return { url: attachment.url, contentType: attachment.content_type ?? null };
   }
 
   getSnowflake(name: string): string | null {
@@ -593,8 +604,12 @@ async function fetchHttpPublicVisuals(
   guildId: string,
   member: { user: APIUser; roles?: readonly string[] },
   guildInfo: { name: string; iconUrl: string | null },
+  configureGuild?: EmbedBannerConfigSource,
 ): Promise<PublicEmbedVisuals> {
-  const rawRoles = await rest.get(Routes.guildRoles(guildId)).catch(() => null);
+  const [rawRoles, guildConfig] = await Promise.all([
+    rest.get(Routes.guildRoles(guildId)).catch(() => null),
+    configureGuild ? configureGuild.getConfig(guildId).catch(() => null) : Promise.resolve(null),
+  ]);
   const memberRoleIds = new Set(member.roles ?? []);
   const memberRoles: RoleVisualSource[] = Array.isArray(rawRoles)
     ? (rawRoles as APIRole[])
@@ -618,6 +633,7 @@ async function fetchHttpPublicVisuals(
     roleIconUrl,
     roleColorHex,
     guildIconUrl: guildInfo.iconUrl,
+    bannerImageUrl: guildConfig?.embedBannerUrl ?? null,
   };
 }
 
@@ -660,6 +676,7 @@ async function publishHttpTempVoicePanel(params: {
         params.guildId,
         params.member,
         params.guildInfo,
+        params.runtime.useCases.configureGuild,
       )
     : undefined;
   const sent = await sendChannelPayload(
@@ -698,6 +715,7 @@ async function publishHttpDownloaderPanel(params: {
         params.guildId,
         params.member,
         params.guildInfo,
+        params.runtime.useCases.configureGuild,
       )
     : undefined;
   const targets: Array<{ scope: DownloaderChannelScope; channelId: string }> = [
@@ -752,8 +770,21 @@ async function handleChatCommand(
   const options = new OptionReader(
     interaction.data.options,
     interaction.data.resolved?.users,
+    interaction.data.resolved?.attachments,
   );
   const { useCases, rest } = runtime;
+
+  if (commandName === 'setup-banner') {
+    const updated = await useCases.configureGuild.updateEmbedBanner({
+      guildId,
+      url: options.getString('url'),
+      attachment: options.getAttachment('file'),
+      reset: options.getBoolean('reset'),
+    });
+    return {
+      embeds: [formatEmbedBannerUpdatedEmbed(updated.embedBannerUrl).toJSON()],
+    };
+  }
 
   if (commandName === 'setup-verify') {
     const channelId = options.getRequiredSnowflake('channel');
@@ -765,7 +796,7 @@ async function handleChatCommand(
       fetchGuildSummary(rest, guildId),
       useCases.configureGuild.setVerifyConfig(guildId, channelId, roleId),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.configureGuild);
 
     await sendChannelPayload(
       rest,
@@ -989,7 +1020,7 @@ async function handleChatCommand(
         mode: 'select',
       }),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.configureGuild);
 
     const sent = await sendChannelPayload(
       rest,
@@ -1032,7 +1063,7 @@ async function handleChatCommand(
       fetchGuildSummary(rest, guildId),
       useCases.configureGuild.getServerStatsSnapshot(guildId, targetRoleId),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.configureGuild);
     return {
       embeds: [formatServerStatsEmbed(counts, undefined, visuals).toJSON()],
     };
@@ -1060,7 +1091,7 @@ async function handleChatCommand(
         scope,
         maxAttachmentBytes: resolveGuildAttachmentLimitBytes(guildInfo.premiumTier),
       }),
-      fetchHttpPublicVisuals(rest, guildId, member, guildInfo),
+      fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.configureGuild),
     ]);
     const formatted = formatDownloadedMediaMessage(result, visuals);
     return {
@@ -1083,7 +1114,7 @@ async function handleChatCommand(
         reason: options.getString('reason'),
       }),
     ]);
-    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
+    const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.configureGuild);
     const targetTag = target ? formatUserTag(target) : targetId;
     return {
       embeds: [formatKickEmbed(targetTag, targetId, actor.id, reason, visuals).toJSON()],
@@ -1445,6 +1476,7 @@ export async function executeHttpInteraction(
               guildId,
               modal.member,
               guildInfo,
+              runtime.useCases.configureGuild,
             )
           : undefined;
         const sent = await sendChannelPayload(
@@ -1495,6 +1527,7 @@ export async function executeHttpInteraction(
               guildId,
               modal.member,
               guildInfo,
+              runtime.useCases.configureGuild,
             )
           : undefined;
         const result = await handleDownloaderModalSubmit({

@@ -437,9 +437,15 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(
       embed.image?.url,
       siteUrl && /^https:\/\//i.test(siteUrl)
-        ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
+        ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif?v=2`
         : DEFAULT_EMBED_BANNER_GIF_URL,
     );
+
+    const customEmbed = applyPublicEmbedVisuals(
+      createThemeEmbed('info', 'Panel').setDescription('Konten'),
+      { ...visuals, bannerImageUrl: 'https://cdn.example.com/custom.gif' },
+    ).toJSON();
+    assert.equal(customEmbed.image?.url, 'https://cdn.example.com/custom.gif');
   });
 
   it('handles interactive /category, /channel, and /role direct modals and delete dropdown', async () => {
@@ -780,5 +786,109 @@ describe('Netlify HTTP interactions & signature verification', () => {
     const visuals = await buildGatewayPublicVisuals(interaction);
     assert.equal(visuals.roleIconUrl, emojiToTwemojiUrl('👑'));
     assert.equal(visuals.roleColorHex, 0xf59e0b);
+  });
+
+  it('updates and resets custom embed banner via /setup-banner HTTP command', async () => {
+    const policy = { allowedUserIds: new Set<string>() };
+    const rest = {} as never;
+    let savedBannerUrl: string | null = null;
+    const useCases = {
+      accessPolicy: policy,
+      configureGuild: {
+        updateEmbedBanner: async (input: {
+          guildId: string;
+          url?: string | null;
+          attachment?: { url: string; contentType?: string | null } | null;
+          reset?: boolean | null;
+        }) => {
+          if (input.reset) {
+            savedBannerUrl = null;
+          } else if (input.attachment) {
+            savedBannerUrl = input.attachment.url;
+          } else if (input.url) {
+            savedBannerUrl = input.url;
+          }
+          return { embedBannerUrl: savedBannerUrl };
+        },
+      },
+    } as unknown as AppUseCases;
+
+    const urlRes = await executeHttpInteraction(
+      {
+        id: 'i-banner-1',
+        application_id: 'app-1',
+        type: InteractionType.ApplicationCommand,
+        guild_id: 'g1',
+        channel_id: 'c1',
+        token: 't1',
+        version: 1,
+        member: { user: { id: 'u1', username: 'admin' }, permissions: String(1n << 5n) },
+        data: {
+          id: 'cmd-banner',
+          name: 'setup-banner',
+          type: 1,
+          options: [{ name: 'url', type: 3, value: 'https://cdn.example.com/banner.gif' }],
+        },
+      } as unknown as APIInteraction,
+      { rest, useCases },
+    );
+    assert.equal(urlRes.embeds[0]?.image?.url, 'https://cdn.example.com/banner.gif');
+    assert.equal(savedBannerUrl, 'https://cdn.example.com/banner.gif');
+
+    const fileRes = await executeHttpInteraction(
+      {
+        id: 'i-banner-2',
+        application_id: 'app-1',
+        type: InteractionType.ApplicationCommand,
+        guild_id: 'g1',
+        channel_id: 'c1',
+        token: 't1',
+        version: 1,
+        member: { user: { id: 'u1', username: 'admin' }, permissions: String(1n << 5n) },
+        data: {
+          id: 'cmd-banner',
+          name: 'setup-banner',
+          type: 1,
+          options: [{ name: 'file', type: 11, value: 'att-1' }],
+          resolved: {
+            attachments: {
+              'att-1': {
+                id: 'att-1',
+                filename: 'new.gif',
+                url: 'https://cdn.discordapp.com/attachments/1/2/new.gif',
+                content_type: 'image/gif',
+              },
+            },
+          },
+        },
+      } as unknown as APIInteraction,
+      { rest, useCases },
+    );
+    assert.equal(
+      fileRes.embeds[0]?.image?.url,
+      'https://cdn.discordapp.com/attachments/1/2/new.gif',
+    );
+
+    const resetRes = await executeHttpInteraction(
+      {
+        id: 'i-banner-3',
+        application_id: 'app-1',
+        type: InteractionType.ApplicationCommand,
+        guild_id: 'g1',
+        channel_id: 'c1',
+        token: 't1',
+        version: 1,
+        member: { user: { id: 'u1', username: 'admin' }, permissions: String(1n << 5n) },
+        data: {
+          id: 'cmd-banner',
+          name: 'setup-banner',
+          type: 1,
+          options: [{ name: 'reset', type: 5, value: true }],
+        },
+      } as unknown as APIInteraction,
+      { rest, useCases },
+    );
+    assert.ok(resetRes.embeds[0]?.image?.url?.includes('/banners/embed-banner.gif'));
+    assert.equal(savedBannerUrl, null);
   });
 });

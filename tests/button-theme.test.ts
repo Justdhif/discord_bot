@@ -61,7 +61,7 @@ describe('interactive button theme', () => {
       panel.embeds[0].data.description ?? '',
       /React dengan emoji|Gunakan reaction/,
     );
-    assert.ok(panel.embeds[0].data.image?.url?.endsWith('/banners/embed-banner.gif'));
+    assert.ok(panel.embeds[0].data.image?.url?.includes('/banners/embed-banner.gif'));
   });
 
   it('builds a role panel form with a mode selector', () => {
