@@ -25,7 +25,6 @@ import {
   resolveGuildAttachmentLimitBytes,
 } from '../../domain/entities/downloader.js';
 import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
-import type { SelfRolePanelMode } from '../../domain/entities/self-role-panel.js';
 import {
   PermissionError,
   ValidationError,
@@ -923,12 +922,17 @@ async function handleChatCommand(
     const channelId = options.getRequiredSnowflake('channel');
     const title = options.getRequiredString('title');
     const rolesRaw = options.getRequiredString('roles');
-    const mode = (options.getString('mode') ?? 'button') as SelfRolePanelMode;
     const description = options.getString('description');
 
     const [guildInfo, prepared] = await Promise.all([
       fetchGuildSummary(rest, guildId),
-      useCases.manageRoles.prepareSelfRolePanel({ guildId, title, description, rolesRaw, mode }),
+      useCases.manageRoles.prepareSelfRolePanel({
+        guildId,
+        title,
+        description,
+        rolesRaw,
+        mode: 'select',
+      }),
     ]);
     const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo, useCases.embedGifUrl);
 

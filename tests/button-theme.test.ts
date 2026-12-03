@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ButtonStyle } from 'discord.js';
+import { ButtonStyle, ComponentType } from 'discord.js';
+import { rolePanelCommand } from '../src/presentation/commands/role.command.js';
+import {
+  formatSelfRolePanelMessage,
+  SELF_ROLE_SELECT_ID,
+} from '../src/presentation/formatters/admin.formatter.js';
 import { createInteractiveButton } from '../src/presentation/theme/button-theme.js';
 
 describe('interactive button theme', () => {
@@ -13,5 +18,22 @@ describe('interactive button theme', () => {
     const labeledButton = createInteractiveButton('test:role', '🏷️', 'Member').toJSON();
     assert.equal(labeledButton.style, ButtonStyle.Secondary);
     assert.equal(labeledButton.label, 'Member');
+  });
+
+  it('creates self-role panels with a select menu and no mode option', () => {
+    const command = rolePanelCommand.toJSON();
+    assert.equal(command.options?.some((option) => option.name === 'mode'), false);
+
+    const panel = formatSelfRolePanelMessage({
+      guildName: 'Server',
+      title: 'Pilih Role',
+      description: null,
+      mode: 'select',
+      roles: [{ roleId: 'role-1', label: 'Member' }],
+    });
+    const component = panel.components[0]?.toJSON().components[0];
+
+    assert.equal(component?.type, ComponentType.StringSelect);
+    assert.equal(component?.custom_id, SELF_ROLE_SELECT_ID);
   });
 });

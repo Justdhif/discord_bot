@@ -61,17 +61,8 @@ const rolePanelBuilder = new SlashCommandBuilder()
   .addStringOption((opt) =>
     opt
       .setName('roles')
-      .setDescription('Mention/ID role dipisah spasi atau koma (maks 5 untuk button, 25 untuk select)')
+      .setDescription('Mention/ID role dipisah spasi atau koma (maksimal 25 role)')
       .setRequired(true),
-  )
-  .addStringOption((opt) =>
-    opt
-      .setName('mode')
-      .setDescription('Tipe interaksi panel')
-      .addChoices(
-        { name: 'Buttons (maks 5 role)', value: 'button' },
-        { name: 'Select Menu (maks 25 role)', value: 'select' },
-      ),
   )
   .addStringOption((opt) =>
     opt.setName('description').setDescription('Deskripsi panel (opsional)').setMaxLength(1000),
@@ -144,7 +135,7 @@ export const rolePanelCommand: BotCommand = {
     const channel = interaction.options.getChannel('channel', true);
     const title = interaction.options.getString('title', true);
     const rolesRaw = interaction.options.getString('roles', true);
-    const mode = (interaction.options.getString('mode') ?? 'button') as SelfRolePanelMode;
+    const mode: SelfRolePanelMode = 'select';
     const description = interaction.options.getString('description');
 
     const targetChannel = await interaction.guild.channels.fetch(channel.id);
