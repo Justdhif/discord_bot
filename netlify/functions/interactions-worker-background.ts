@@ -39,6 +39,7 @@ import { formatErrorEmbed } from '../../src/presentation/formatters/common.forma
 import {
   executeHttpInteraction,
   patchInteractionOriginalMessage,
+  sendHttpFollowupFiles,
 } from '../../src/presentation/http/discord-http-interactions.js';
 import { verifyInternalPayload } from '../../src/presentation/http/discord-signature.js';
 
@@ -156,6 +157,12 @@ export default async function handler(req: Request): Promise<Response> {
       ),
       ensureRoleTask,
     ]);
+    if (payload.followupFiles?.length) {
+      if (!interaction.channel_id) {
+        throw new Error('Public banner follow-up requires an interaction channel.');
+      }
+      await sendHttpFollowupFiles(rest, interaction.channel_id, payload.followupFiles);
+    }
   } catch (error) {
     console.error('Background worker unhandled failure:', error);
     await patchInteractionOriginalMessage(rest, interaction.application_id, interaction.token, {

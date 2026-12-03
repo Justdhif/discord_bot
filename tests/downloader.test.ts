@@ -599,11 +599,12 @@ describe('Media Downloader (Spotify, YouTube, TikTok, Instagram, Query)', () => 
     const dlRes = await executeHttpInteraction(modalDownload, { rest, useCases });
     assert.equal(dlRes.embeds[0]?.title, heading(GLYPHS.spark, 'Download Ready'));
     assert.ok(!dlRes.embeds[0]?.description?.includes('I wanna go home'));
-    assert.equal(dlRes.files?.length, 2);
+    assert.equal(dlRes.files?.length, 1);
     assert.equal(dlRes.files?.[0]?.name, 'wave-to-earth-homesick.mp3');
     assert.deepEqual(Buffer.from(dlRes.files?.[0]?.data ?? []), Buffer.from(fakeMp3));
-    assert.equal(dlRes.files?.[1]?.name, 'bot-banner.mp4');
-    assert.equal(dlRes.files?.[1]?.contentType, 'video/mp4');
+    assert.equal(dlRes.followupFiles?.length, 1);
+    assert.equal(dlRes.followupFiles?.[0]?.name, 'bot-banner.mp4');
+    assert.equal(dlRes.followupFiles?.[0]?.contentType, 'video/mp4');
     const dlButtons = (dlRes.components?.[0] as { components?: Array<{ custom_id?: string; label?: string }> } | undefined)?.components ?? [];
     assert.equal(dlButtons.length, 2);
     assert.equal(dlButtons[1]?.custom_id, 'dl:l:homesick|wave to earth');

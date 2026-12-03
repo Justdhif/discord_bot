@@ -193,10 +193,11 @@ export const setupVerifyCommand: BotCommand = {
       buildGatewayPublicVisuals(interaction),
     ]);
 
-    await targetChannel.send({
-      ...formatVerifyPanelMessage(interaction.guild.name, role.id, title, description, visuals),
-      files: getGatewayBannerVideoFiles(visuals),
-    });
+    await targetChannel.send(
+      formatVerifyPanelMessage(interaction.guild.name, role.id, title, description, visuals),
+    );
+    const bannerFiles = getGatewayBannerVideoFiles(visuals);
+    if (bannerFiles.length > 0) await targetChannel.send({ files: bannerFiles });
 
     await interaction.editReply({
       embeds: [

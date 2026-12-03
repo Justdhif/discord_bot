@@ -111,8 +111,9 @@ export async function publishGatewayTempVoicePanel(params: {
   }
   const panelMsg = await controlChannel.send({
     ...formatTempVoiceControlMessage(params.guild.name, params.setup.hubChannelId, params.visuals),
-    files: getGatewayBannerVideoFiles(params.visuals),
   });
+  const bannerFiles = getGatewayBannerVideoFiles(params.visuals);
+  if (bannerFiles.length > 0) await controlChannel.send({ files: bannerFiles });
   await params.useCases.manageTempVoice.saveConfig({
     guildId: params.guild.id,
     hubChannelId: params.setup.hubChannelId,

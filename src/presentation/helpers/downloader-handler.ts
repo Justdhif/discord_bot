@@ -274,21 +274,23 @@ export async function publishGatewayDownloaderPanel(params: {
     throw new ValidationError('Salah satu channel downloader tidak mendukung pengiriman pesan.');
   }
 
+  const bannerFiles = getGatewayBannerVideoFiles(params.visuals);
   const messages = await Promise.all(
-    targets.map((target, index) => {
+    targets.map(async (target, index) => {
       const channel = channels[index]!;
       if (!channel.isSendable()) {
         throw new ValidationError('Channel downloader tidak mendukung pengiriman pesan.');
       }
-      return channel.send({
-        ...formatDownloaderPanelMessage(
+      const message = await channel.send(
+        formatDownloaderPanelMessage(
           params.guild.name,
           target.channelId,
           params.visuals,
           target.scope,
         ),
-        files: getGatewayBannerVideoFiles(params.visuals),
-      });
+      );
+      if (bannerFiles.length > 0) await channel.send({ files: bannerFiles });
+      return message;
     }),
   );
 

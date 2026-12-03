@@ -408,7 +408,6 @@ export function formatSelfRolePanelMessage(params: {
   const embed = applyPublicEmbedVisuals(
     createThemeEmbed('surface', params.title, GLYPHS.spark),
     params.visuals,
-    { includeBanner: false },
   ).setDescription(
     [
       `${badge(params.guildName)}`,

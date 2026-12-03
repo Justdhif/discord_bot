@@ -749,7 +749,6 @@ export function registerEvents(
                 { name: file.name },
               ),
             ),
-            ...getGatewayBannerVideoFiles(visuals),
           ],
         });
         if (result.attachmentDownloadLabel) {
@@ -764,6 +763,7 @@ export function registerEvents(
             });
           }
         }
+        await interaction.followUp({ files: getGatewayBannerVideoFiles(visuals) });
         return;
       }
 

@@ -45,7 +45,7 @@ export const kickCommand: BotCommand = {
       embeds: [
         formatKickEmbed(target.tag, target.id, interaction.user.id, reason, visuals),
       ],
-      files: getGatewayBannerVideoFiles(visuals),
     });
+    await interaction.followUp({ files: getGatewayBannerVideoFiles(visuals) });
   },
 };

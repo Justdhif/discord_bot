@@ -572,7 +572,7 @@ describe('ManageTempVoiceUseCase & HTTP Voice Control', () => {
 
     const catRes = await executeHttpInteraction(aiCategoryModal, { rest, useCases });
     assert.equal(catRes.embeds[0]?.title, heading(GLYPHS.check, 'Channels Created'));
-    assert.equal(postedPanels.length, 1);
+    assert.equal(postedPanels.length, 2);
     const savedCatCfg = configs.get('g1');
     assert.ok(savedCatCfg?.hubChannelId);
     assert.ok(savedCatCfg?.categoryId);
@@ -619,7 +619,7 @@ describe('ManageTempVoiceUseCase & HTTP Voice Control', () => {
 
     const chRes = await executeHttpInteraction(aiChannelModal, { rest, useCases });
     assert.equal(chRes.embeds[0]?.title, heading(GLYPHS.check, 'Channels Created'));
-    assert.equal(postedPanels.length, 2);
+    assert.equal(postedPanels.length, 4);
     assert.equal(configs.get('g1')?.categoryId, targetCategoryId);
   });
 });

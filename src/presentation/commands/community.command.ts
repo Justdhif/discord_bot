@@ -47,8 +47,8 @@ export const serverStatsCommand: BotCommand = {
     ]);
     await interaction.editReply({
       embeds: [formatServerStatsEmbed(counts, undefined, visuals)],
-      files: getGatewayBannerVideoFiles(visuals),
     });
+    await interaction.followUp({ files: getGatewayBannerVideoFiles(visuals) });
   },
 };
 
@@ -82,7 +82,6 @@ async function executeDownloaderCommand(
           name: file.name,
         }),
       ),
-      ...getGatewayBannerVideoFiles(visuals),
     ],
   });
   if (formatted.attachmentDownloadLabel) {
@@ -97,6 +96,7 @@ async function executeDownloaderCommand(
       });
     }
   }
+  await interaction.followUp({ files: getGatewayBannerVideoFiles(visuals) });
 }
 
 const downloadBuilder = new SlashCommandBuilder()

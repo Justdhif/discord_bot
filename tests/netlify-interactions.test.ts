@@ -31,7 +31,6 @@ import {
   applyPublicEmbedVisuals,
   buildGatewayPublicVisuals,
   createThemeEmbed,
-  DEFAULT_EMBED_BANNER_GIF_URL,
   DEFAULT_ROLE_ICON_URL,
   emojiToTwemojiUrl,
   getHttpBannerVideoFiles,
@@ -435,13 +434,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     );
     assert.equal(embed.color, 0xf59e0b);
     assert.ok(embed.description?.includes('<@123456>'));
-    const siteUrl = process.env.URL?.trim();
-    assert.equal(
-      embed.image?.url,
-      siteUrl && /^https:\/\//i.test(siteUrl)
-        ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
-        : DEFAULT_EMBED_BANNER_GIF_URL,
-    );
+    assert.equal(embed.image, undefined);
     assert.deepEqual(getHttpBannerVideoFiles(visuals), [
       {
         name: 'bot-banner.mp4',
