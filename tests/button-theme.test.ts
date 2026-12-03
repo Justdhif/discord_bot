@@ -24,7 +24,7 @@ describe('interactive button theme', () => {
     assert.equal(labeledButton.label, 'Member');
   });
 
-  it('creates self-role panels with a select menu and no mode option', () => {
+  it('creates a multiple self-role panel with a select menu', () => {
     const command = rolePanelCommand.toJSON();
     assert.equal(command.options?.length ?? 0, 0);
 
@@ -32,7 +32,7 @@ describe('interactive button theme', () => {
       guildName: 'Server',
       title: 'Pilih Role',
       description: null,
-      mode: 'select',
+      mode: 'multiple',
       roles: [{ roleId: 'role-1', label: 'Member' }],
     });
     const component = panel.components[0]?.toJSON().components[0];
@@ -41,7 +41,20 @@ describe('interactive button theme', () => {
     assert.equal(component?.custom_id, SELF_ROLE_SELECT_ID);
   });
 
-  it('builds a role panel form with channel and multi-role selectors', () => {
+  it('creates a single self-role panel without a select menu', () => {
+    const panel = formatSelfRolePanelMessage({
+      guildName: 'Server',
+      title: 'Pilih Warna',
+      description: null,
+      mode: 'single',
+      roles: [{ roleId: 'role-1', label: '🔴 Red', emoji: '🔴' }],
+    });
+
+    assert.deepEqual(panel.components, []);
+    assert.match(panel.embeds[0].data.description ?? '', /🔴 <@&role-1>/);
+  });
+
+  it('builds a role panel form with a mode selector', () => {
     const modal = buildRolePanelModal().toJSON();
     const formComponents = modal.components.flatMap((row) =>
       'component' in row && row.component ? [row.component] : [],
@@ -49,20 +62,29 @@ describe('interactive button theme', () => {
 
     assert.equal(formComponents[0]?.type, ComponentType.ChannelSelect);
     assert.equal(formComponents[2]?.type, ComponentType.RoleSelect);
+    assert.equal(formComponents[3]?.type, ComponentType.StringSelect);
     assert.deepEqual(
       parseRolePanelModalData({
         text: { title: 'Pilih Role', description: null },
-        selects: { channel: ['channel-1'], roles: ['role-1', 'role-2'] },
+        selects: {
+          channel: ['channel-1'],
+          roles: ['role-1', 'role-2'],
+          mode: ['multiple'],
+        },
       }),
       {
         channelId: 'channel-1',
         title: 'Pilih Role',
         description: null,
         rolesRaw: 'role-1 role-2',
+        mode: 'multiple',
       },
     );
     assert.throws(() =>
-      parseRolePanelModalData({ text: {}, selects: { roles: ['role-1'] } }),
+      parseRolePanelModalData({
+        text: {},
+        selects: { channel: ['channel-1'], roles: ['role-1'] },
+      }),
     );
   });
 });

@@ -80,6 +80,7 @@ import {
   tryHandleManageFastInteraction,
 } from '../helpers/manage-hub-handler.js';
 import {
+  addSelfRolePanelReactions,
   buildRolePanelModal,
   prepareRolePanelFromModal,
   ROLE_PANEL_MODAL_ID,
@@ -1485,6 +1486,14 @@ export async function executeHttpInteraction(
           mode: prepared.mode,
           roles: prepared.roles,
         });
+        if (prepared.mode === 'single') {
+          await addSelfRolePanelReactions(
+            runtime.rest,
+            prepared.channelId,
+            sent.id,
+            prepared.roles,
+          );
+        }
         return {
           embeds: [
             formatSuccessEmbed(

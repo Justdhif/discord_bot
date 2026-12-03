@@ -113,7 +113,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
 
     assert.equal(response?.type, InteractionResponseType.Modal);
     assert.equal(response?.data.custom_id, ROLE_PANEL_MODAL_ID);
-    assert.equal(response?.data.components?.length, 4);
+    assert.equal(response?.data.components?.length, 5);
   });
 
   it('routes the lyrics button through the message-update worker, not a modal', async () => {

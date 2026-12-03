@@ -4,10 +4,14 @@ import {
   LabelBuilder,
   ModalBuilder,
   RoleSelectMenuBuilder,
+  StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
+  type REST,
+  Routes,
 } from 'discord.js';
 import type { ManageRolesUseCase } from '../../application/use-cases/manage-roles.use-case.js';
+import type { SelfRoleItem } from '../../domain/entities/self-role-panel.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { ExtractedModalData } from './manage-hub-handler.js';
 
@@ -60,15 +64,29 @@ export function buildRolePanelModal(): ModalBuilder {
         .setRoleSelectMenuComponent(
           new RoleSelectMenuBuilder()
             .setCustomId('roles')
-            .setPlaceholder('Pilih sampai 25 role...')
+            .setPlaceholder('Single maks. 20 role; Multiple maks. 25 role...')
             .setMinValues(1)
             .setMaxValues(25)
+            .setRequired(true),
+        ),
+      new LabelBuilder()
+        .setLabel('Tipe pemilihan')
+        .setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
+            .setCustomId('mode')
+            .setPlaceholder('Pilih tipe pemilihan...')
+            .setMinValues(1)
+            .setMaxValues(1)
+            .addOptions(
+              { label: 'Multiple — pilih beberapa role via menu', value: 'multiple' },
+              { label: 'Single — pilih satu role via reaction', value: 'single' },
+            )
             .setRequired(true),
         ),
       textLabel({
         customId: 'description',
         label: 'Deskripsi panel (opsional)',
-        placeholder: 'Pilih role di bawah ini untuk mengambil atau melepas role.',
+        placeholder: 'Jelaskan cara memilih role di panel ini.',
         style: TextInputStyle.Paragraph,
         maxLength: 1000,
         required: false,
@@ -81,18 +99,24 @@ export function parseRolePanelModalData(data: ExtractedModalData): {
   title: string;
   description: string | null;
   rolesRaw: string;
+  mode: 'single' | 'multiple';
 } {
   const channelId = data.selects.channel?.[0];
   if (!channelId) throw new ValidationError('Pilih channel tujuan panel.');
 
   const roleIds = data.selects.roles ?? [];
   if (roleIds.length === 0) throw new ValidationError('Pilih minimal satu role untuk panel.');
+  const mode = data.selects.mode?.[0];
+  if (mode !== 'single' && mode !== 'multiple') {
+    throw new ValidationError('Pilih tipe pemilihan role.');
+  }
 
   return {
     channelId,
     title: data.text.title ?? '',
     description: data.text.description ?? null,
     rolesRaw: roleIds.join(' '),
+    mode,
   };
 }
 
@@ -107,7 +131,21 @@ export async function prepareRolePanelFromModal(
     title: input.title,
     description: input.description,
     rolesRaw: input.rolesRaw,
-    mode: 'select',
+    mode: input.mode,
   });
   return { channelId: input.channelId, ...prepared };
+}
+
+export async function addSelfRolePanelReactions(
+  rest: REST,
+  channelId: string,
+  messageId: string,
+  roles: SelfRoleItem[],
+): Promise<void> {
+  for (const role of roles) {
+    if (!role.emoji) continue;
+    await rest.put(
+      Routes.channelMessageOwnReaction(channelId, messageId, encodeURIComponent(role.emoji)),
+    );
+  }
 }

@@ -328,13 +328,29 @@ export class ManageRolesUseCase {
   }> {
     const title = requireNonEmptyText(input.title, 'Judul panel', 256);
     const description = input.description?.trim() ? input.description.trim() : null;
-    const maxItems = input.mode === 'button' ? 5 : 25;
+    const maxItems =
+      input.mode === 'button' ? 5 : input.mode === 'single' ? 20 : 25;
     const roleIds = parseRoleIdsInput(input.rolesRaw, maxItems);
 
     const roles: SelfRoleItem[] = [];
     for (const roleId of roleIds) {
       const checked = await this.gateway.ensureManageableRole(input.guildId, roleId);
-      roles.push({ roleId: checked.roleId, label: checked.name.slice(0, 80) });
+      const emoji = input.mode === 'single' ? sanitizeSingleEmoji(checked.name) : null;
+      if (input.mode === 'single' && !emoji) {
+        throw new ValidationError(
+          `Role **${checked.name}** belum memiliki emoji Unicode di namanya untuk panel Single.`,
+        );
+      }
+      if (emoji && roles.some((item) => item.emoji === emoji)) {
+        throw new ValidationError(
+          `Emoji ${emoji} digunakan lebih dari satu role. Setiap role di panel Single harus memiliki emoji unik.`,
+        );
+      }
+      roles.push({
+        roleId: checked.roleId,
+        label: checked.name.slice(0, 80),
+        ...(emoji ? { emoji } : {}),
+      });
     }
 
     return {
@@ -379,6 +395,48 @@ export class ManageRolesUseCase {
     }
 
     return results;
+  }
+
+  async applySelfRoleReaction(
+    guildId: string,
+    userId: string,
+    messageId: string,
+    emoji: string,
+    action: 'added' | 'removed',
+  ): Promise<boolean> {
+    const panel = await this.selfRoleRepo.getPanelByMessageId(messageId);
+    if (!panel || panel.guildId !== guildId || panel.mode !== 'single') return false;
+
+    const selected = panel.roles.find((item) => item.emoji === emoji);
+    if (!selected) return false;
+
+    if (action === 'added') {
+      for (const item of panel.roles) {
+        if (item.roleId !== selected.roleId) {
+          await this.gateway.removeRole(
+            guildId,
+            userId,
+            item.roleId,
+            'Single self-role reaction selection',
+          );
+        }
+      }
+      await this.gateway.assignRole(
+        guildId,
+        userId,
+        selected.roleId,
+        'Single self-role reaction selection',
+      );
+    } else {
+      await this.gateway.removeRole(
+        guildId,
+        userId,
+        selected.roleId,
+        'Single self-role reaction removed',
+      );
+    }
+
+    return true;
   }
 
   private async resolveRoleEmoji(name: string): Promise<string> {

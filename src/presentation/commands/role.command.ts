@@ -42,7 +42,7 @@ const takeRoleBuilder = new SlashCommandBuilder()
 
 const rolePanelBuilder = new SlashCommandBuilder()
   .setName('role-panel')
-  .setDescription('Buka form untuk membuat panel self-role')
+  .setDescription('Buat panel self-role dengan pilihan Single atau Multiple')
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
   .setContexts(InteractionContextType.Guild);
 

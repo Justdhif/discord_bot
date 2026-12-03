@@ -1,8 +1,9 @@
-export type SelfRolePanelMode = 'button' | 'select';
+export type SelfRolePanelMode = 'button' | 'select' | 'single' | 'multiple';
 
 export interface SelfRoleItem {
   roleId: string;
   label: string;
+  emoji?: string;
 }
 
 export interface SelfRolePanel {

@@ -399,8 +399,19 @@ export function formatSelfRolePanelMessage(params: {
   embeds: [EmbedBuilder];
   components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>>;
 } {
-  const roleLines = params.roles.map((item) => `${GLYPHS.pointer} <@&${item.roleId}>`);
-  const body = params.description ?? 'Pilih role di bawah ini untuk mengambil atau melepas role sesuai keinginanmu.';
+  const roleLines = params.roles.map(
+    (item) =>
+      `${GLYPHS.pointer} ${params.mode === 'single' && item.emoji ? `${item.emoji} ` : ''}<@&${item.roleId}>`,
+  );
+  const defaultBody =
+    params.mode === 'single'
+      ? 'React dengan emoji role yang diinginkan. Memilih emoji lain akan mengganti role sebelumnya.'
+      : 'Pilih satu atau beberapa role melalui menu untuk mengambil atau melepasnya.';
+  const body = params.description ?? defaultBody;
+  const selectionHint =
+    params.mode === 'single'
+      ? 'Gunakan reaction untuk memilih satu role; reaction baru menggantikan pilihan sebelumnya.'
+      : 'Pilih ulang role yang sudah dimiliki untuk melepasnya.';
 
   const embed = applyPublicEmbedVisuals(
     createThemeEmbed('surface', params.title, GLYPHS.spark),
@@ -413,7 +424,7 @@ export function formatSelfRolePanelMessage(params: {
       '',
       ...roleLines,
       '',
-      subtext('Klik ulang untuk melepas role yang sudah terpasang.'),
+      subtext(selectionHint),
     ].join('\n'),
   );
 
@@ -430,9 +441,13 @@ export function formatSelfRolePanelMessage(params: {
     return { embeds: [embed], components: [row] };
   }
 
+  if (params.mode === 'single') {
+    return { embeds: [embed], components: [] };
+  }
+
   const select = new StringSelectMenuBuilder()
     .setCustomId(SELF_ROLE_SELECT_ID)
-    .setPlaceholder('Pilih role yang ingin diambil atau dilepas...')
+    .setPlaceholder('Pilih satu atau beberapa role...')
     .setMinValues(1)
     .setMaxValues(params.roles.length)
     .addOptions(

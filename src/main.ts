@@ -1,6 +1,7 @@
 import {
   Client,
   GatewayIntentBits,
+  Partials,
   REST,
 } from 'discord.js';
 import { ConfigureGuildUseCase } from './application/use-cases/configure-guild.use-case.js';
@@ -50,9 +51,11 @@ async function bootstrap(): Promise<void> {
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.GuildMessageReactions,
       GatewayIntentBits.GuildInvites,
       GatewayIntentBits.GuildVoiceStates,
     ],
+    partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.User],
   });
 
   const configRepo = new PgGuildConfigRepository(pool);

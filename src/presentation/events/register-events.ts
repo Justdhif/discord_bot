@@ -4,10 +4,14 @@ import {
   type Client,
   Events,
   type Interaction,
+  type MessageReaction,
   type MessageCreateOptions,
   type MessagePayload,
   MessageFlags,
+  type PartialMessageReaction,
+  type PartialUser,
   type StringSelectMenuInteraction,
+  type User,
 } from 'discord.js';
 import { resolveGuildAttachmentLimitBytes } from '../../domain/entities/downloader.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
@@ -23,6 +27,7 @@ import {
   STATS_BUILDER_PREFIX,
 } from '../formatters/admin.formatter.js';
 import {
+  addSelfRolePanelReactions,
   prepareRolePanelFromModal,
   ROLE_PANEL_MODAL_ID,
 } from '../helpers/role-panel-handler.js';
@@ -144,6 +149,38 @@ async function handleSelfRoleToggle(
   await interaction.editReply({
     embeds: [formatSuccessEmbed('Roles Updated', lines.join('\n'))],
   });
+}
+
+async function handleSelfRoleReaction(
+  reaction: MessageReaction | PartialMessageReaction,
+  user: User | PartialUser,
+  action: 'added' | 'removed',
+  useCases: AppUseCases,
+): Promise<void> {
+  if (user.bot) return;
+
+  const resolvedReaction = reaction.partial ? await reaction.fetch() : reaction;
+  const message = resolvedReaction.message.partial
+    ? await resolvedReaction.message.fetch()
+    : resolvedReaction.message;
+  const guildId = message.guildId;
+  const emoji = resolvedReaction.emoji.name;
+  if (!guildId || !emoji) return;
+
+  const matched = await useCases.manageRoles.applySelfRoleReaction(
+    guildId,
+    user.id,
+    message.id,
+    emoji,
+    action,
+  );
+  if (!matched || action !== 'added') return;
+
+  for (const otherReaction of message.reactions.cache.values()) {
+    if (otherReaction.emoji.identifier !== resolvedReaction.emoji.identifier) {
+      await otherReaction.users.remove(user.id);
+    }
+  }
 }
 
 async function replyInteractionError(
@@ -470,6 +507,14 @@ export function registerEvents(
           mode: prepared.mode,
           roles: prepared.roles,
         });
+        if (prepared.mode === 'single') {
+          await addSelfRolePanelReactions(
+            interaction.client.rest,
+            targetChannel.id,
+            sent.id,
+            prepared.roles,
+          );
+        }
         await interaction.editReply({
           embeds: [
             formatSuccessEmbed(
@@ -740,5 +785,17 @@ export function registerEvents(
     } catch (error) {
       await replyInteractionError(interaction, error);
     }
+  });
+
+  client.on(Events.MessageReactionAdd, (reaction, user) => {
+    void handleSelfRoleReaction(reaction, user, 'added', useCases).catch((error: unknown) => {
+      console.error('Self-role reaction add failed:', error);
+    });
+  });
+
+  client.on(Events.MessageReactionRemove, (reaction, user) => {
+    void handleSelfRoleReaction(reaction, user, 'removed', useCases).catch((error: unknown) => {
+      console.error('Self-role reaction removal failed:', error);
+    });
   });
 }
