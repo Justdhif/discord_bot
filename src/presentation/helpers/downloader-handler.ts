@@ -24,10 +24,7 @@ import {
   formatDownloaderPanelMessage,
   formatDownloaderSetupBuilderMessage,
 } from '../formatters/downloader.formatter.js';
-import {
-  getGatewayBannerVideoFiles,
-  type PublicEmbedVisuals,
-} from '../theme/bot-theme.js';
+import type { PublicEmbedVisuals } from '../theme/bot-theme.js';
 import type { ExtractedModalData } from './manage-hub-handler.js';
 
 export const DOWNLOADER_PREFIX = 'dl:';
@@ -274,14 +271,13 @@ export async function publishGatewayDownloaderPanel(params: {
     throw new ValidationError('Salah satu channel downloader tidak mendukung pengiriman pesan.');
   }
 
-  const bannerFiles = getGatewayBannerVideoFiles(params.visuals);
   const messages = await Promise.all(
     targets.map(async (target, index) => {
       const channel = channels[index]!;
       if (!channel.isSendable()) {
         throw new ValidationError('Channel downloader tidak mendukung pengiriman pesan.');
       }
-      const message = await channel.send(
+      return channel.send(
         formatDownloaderPanelMessage(
           params.guild.name,
           target.channelId,
@@ -289,8 +285,6 @@ export async function publishGatewayDownloaderPanel(params: {
           target.scope,
         ),
       );
-      if (bannerFiles.length > 0) await channel.send({ files: bannerFiles });
-      return message;
     }),
   );
 

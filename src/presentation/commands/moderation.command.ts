@@ -4,10 +4,7 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { formatKickEmbed } from '../formatters/admin.formatter.js';
-import {
-  buildGatewayPublicVisuals,
-  getGatewayBannerVideoFiles,
-} from '../theme/bot-theme.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
 const builder = new SlashCommandBuilder()
@@ -46,6 +43,5 @@ export const kickCommand: BotCommand = {
         formatKickEmbed(target.tag, target.id, interaction.user.id, reason, visuals),
       ],
     });
-    await interaction.followUp({ files: getGatewayBannerVideoFiles(visuals) });
   },
 };

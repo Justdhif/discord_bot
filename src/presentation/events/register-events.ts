@@ -74,10 +74,7 @@ import {
   publishGatewayTempVoicePanel,
   TEMP_VOICE_PREFIX,
 } from '../helpers/temp-voice-handler.js';
-import {
-  buildGatewayPublicVisuals,
-  getGatewayBannerVideoFiles,
-} from '../theme/bot-theme.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import {
   formatErrorEmbed,
   formatSuccessEmbed,
@@ -514,7 +511,6 @@ export function registerEvents(
             prepared.roles,
           );
         }
-        await targetChannel.send({ files: getGatewayBannerVideoFiles(visuals) });
         await interaction.editReply({
           embeds: [
             formatSuccessEmbed(
@@ -763,7 +759,6 @@ export function registerEvents(
             });
           }
         }
-        await interaction.followUp({ files: getGatewayBannerVideoFiles(visuals) });
         return;
       }
 

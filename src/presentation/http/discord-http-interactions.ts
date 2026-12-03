@@ -85,7 +85,6 @@ import {
   prepareRolePanelFromModal,
   ROLE_PANEL_MODAL_ID,
 } from '../helpers/role-panel-handler.js';
-import { loadBotBannerVideo } from '../helpers/bot-banner-video.js';
 import {
   applyStatsBuilderUiSelection,
   handleStatsBuilderComponent,
@@ -119,7 +118,6 @@ import {
   TEMP_VOICE_PREFIX,
 } from '../helpers/temp-voice-handler.js';
 import {
-  getHttpBannerVideoFiles,
   type PublicEmbedVisuals,
   resolveMemberRoleVisuals,
   type RoleVisualSource,
@@ -136,7 +134,6 @@ export interface HttpInteractionPayload {
   components?: unknown[];
   attachments?: Array<{ id: string; filename: string; description?: string | null }>;
   files?: Array<{ name: string; data: Uint8Array; contentType?: string }>;
-  followupFiles?: Array<{ name: string; data: Uint8Array; contentType?: string }>;
   attachmentDownloadLabel?: string | null;
   flags?: number;
 }
@@ -621,7 +618,6 @@ async function fetchHttpPublicVisuals(
     roleIconUrl,
     roleColorHex,
     guildIconUrl: guildInfo.iconUrl,
-    bannerVideo: await loadBotBannerVideo(),
   };
 }
 
@@ -645,23 +641,6 @@ async function sendChannelPayload(
     })),
   })) as { id: string };
   return sent;
-}
-
-async function sendBannerAfterEmbed(
-  rest: REST,
-  channelId: string,
-  visuals?: PublicEmbedVisuals,
-): Promise<void> {
-  const files = getHttpBannerVideoFiles(visuals);
-  if (files.length > 0) await sendChannelPayload(rest, channelId, { files });
-}
-
-export async function sendHttpFollowupFiles(
-  rest: REST,
-  channelId: string,
-  files: Array<{ name: string; data: Uint8Array; contentType?: string }>,
-): Promise<void> {
-  if (files.length > 0) await sendChannelPayload(rest, channelId, { files });
 }
 
 async function publishHttpTempVoicePanel(params: {
@@ -692,7 +671,6 @@ async function publishHttpTempVoicePanel(params: {
       visuals,
     ),
   );
-  await sendBannerAfterEmbed(params.runtime.rest, params.setup.controlChannelId, visuals);
   await params.runtime.useCases.manageTempVoice.saveConfig({
     guildId: params.guildId,
     hubChannelId: params.setup.hubChannelId,
@@ -728,8 +706,8 @@ async function publishHttpDownloaderPanel(params: {
     { scope: 'instagram', channelId: params.setup.instagramChannelId },
   ];
   const sentMessages = await Promise.all(
-    targets.map(async (target) => {
-      const sent = await sendChannelPayload(
+    targets.map((target) =>
+      sendChannelPayload(
         params.runtime.rest,
         target.channelId,
         formatDownloaderPanelMessage(
@@ -738,10 +716,8 @@ async function publishHttpDownloaderPanel(params: {
           visuals,
           target.scope,
         ),
-      );
-      await sendBannerAfterEmbed(params.runtime.rest, target.channelId, visuals);
-      return sent;
-    }),
+      ),
+    ),
   );
   await params.runtime.useCases.manageDownloader.saveConfig({
     guildId: params.guildId,
@@ -796,7 +772,6 @@ async function handleChatCommand(
       channelId,
       formatVerifyPanelMessage(guildInfo.name, roleId, title, description, visuals),
     );
-    await sendBannerAfterEmbed(rest, channelId, visuals);
     return {
       embeds: [
         formatSuccessEmbed(
@@ -1040,7 +1015,6 @@ async function handleChatCommand(
       mode: prepared.mode,
       roles: prepared.roles,
     });
-    await sendBannerAfterEmbed(rest, channelId, visuals);
 
     return {
       embeds: [
@@ -1061,7 +1035,6 @@ async function handleChatCommand(
     const visuals = await fetchHttpPublicVisuals(rest, guildId, member, guildInfo);
     return {
       embeds: [formatServerStatsEmbed(counts, undefined, visuals).toJSON()],
-      followupFiles: getHttpBannerVideoFiles(visuals),
     };
   }
 
@@ -1094,7 +1067,6 @@ async function handleChatCommand(
       embeds: formatted.embeds.map((e) => e.toJSON()),
       components: formatted.components.map((c) => c.toJSON()),
       files: formatted.files,
-      followupFiles: getHttpBannerVideoFiles(visuals),
       attachmentDownloadLabel: formatted.attachmentDownloadLabel,
     };
   }
@@ -1115,7 +1087,6 @@ async function handleChatCommand(
     const targetTag = target ? formatUserTag(target) : targetId;
     return {
       embeds: [formatKickEmbed(targetTag, targetId, actor.id, reason, visuals).toJSON()],
-      followupFiles: getHttpBannerVideoFiles(visuals),
     };
   }
 
@@ -1507,7 +1478,6 @@ export async function executeHttpInteraction(
             prepared.roles,
           );
         }
-        await sendBannerAfterEmbed(runtime.rest, prepared.channelId, visuals);
         return {
           embeds: [
             formatSuccessEmbed(
@@ -1541,7 +1511,6 @@ export async function executeHttpInteraction(
           embeds: result.embeds.map((e) => e.toJSON()),
           components: result.components.map((c) => c.toJSON()),
           files: result.files,
-          followupFiles: getHttpBannerVideoFiles(visuals),
           attachmentDownloadLabel: result.attachmentDownloadLabel,
         };
       }

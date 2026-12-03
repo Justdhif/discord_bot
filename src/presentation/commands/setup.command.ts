@@ -21,10 +21,7 @@ import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
 import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
 import { publishGatewayDownloaderPanel } from '../helpers/downloader-handler.js';
 import { publishGatewayTempVoicePanel } from '../helpers/temp-voice-handler.js';
-import {
-  buildGatewayPublicVisuals,
-  getGatewayBannerVideoFiles,
-} from '../theme/bot-theme.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { BotCommand } from './command-types.js';
 
 const setupVerifyBuilder = new SlashCommandBuilder()
@@ -196,8 +193,6 @@ export const setupVerifyCommand: BotCommand = {
     await targetChannel.send(
       formatVerifyPanelMessage(interaction.guild.name, role.id, title, description, visuals),
     );
-    const bannerFiles = getGatewayBannerVideoFiles(visuals);
-    if (bannerFiles.length > 0) await targetChannel.send({ files: bannerFiles });
 
     await interaction.editReply({
       embeds: [

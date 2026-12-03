@@ -14,10 +14,7 @@ import {
   addAttachmentDownloadButton,
   formatDownloadedMediaMessage,
 } from '../formatters/downloader.formatter.js';
-import {
-  buildGatewayPublicVisuals,
-  getGatewayBannerVideoFiles,
-} from '../theme/bot-theme.js';
+import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import type { AppUseCases, BotCommand } from './command-types.js';
 
 const serverStatsBuilder = new SlashCommandBuilder()
@@ -48,7 +45,6 @@ export const serverStatsCommand: BotCommand = {
     await interaction.editReply({
       embeds: [formatServerStatsEmbed(counts, undefined, visuals)],
     });
-    await interaction.followUp({ files: getGatewayBannerVideoFiles(visuals) });
   },
 };
 
@@ -96,7 +92,6 @@ async function executeDownloaderCommand(
       });
     }
   }
-  await interaction.followUp({ files: getGatewayBannerVideoFiles(visuals) });
 }
 
 const downloadBuilder = new SlashCommandBuilder()

@@ -1,13 +1,8 @@
 import {
-  AttachmentBuilder,
   type ChatInputCommandInteraction,
   EmbedBuilder,
 } from 'discord.js';
 import { sanitizeSingleEmoji } from '../../application/validation/channel-naming.js';
-import {
-  BOT_BANNER_VIDEO_NAME,
-  loadBotBannerVideo,
-} from '../helpers/bot-banner-video.js';
 
 export const THEME_COLORS = {
   surface: 0x2b2d31,
@@ -16,6 +11,9 @@ export const THEME_COLORS = {
   warning: 0xf59e0b,
   danger: 0xef4444,
 } as const;
+
+export const DEFAULT_EMBED_BANNER_GIF_URL =
+  'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif';
 
 export const GLYPHS = {
   anchor: '◈',
@@ -103,7 +101,6 @@ export interface PublicEmbedVisuals {
   roleIconUrl?: string | null;
   roleColorHex?: number | null;
   guildIconUrl?: string | null;
-  bannerVideo?: Uint8Array;
 }
 
 const DEFAULT_ROLE_EMOJI = '⚪';
@@ -192,35 +189,13 @@ export async function buildGatewayPublicVisuals(
     roleIconUrl,
     roleColorHex,
     guildIconUrl: guild?.iconURL({ size: 256 }) ?? null,
-    bannerVideo: await loadBotBannerVideo(),
   };
-}
-
-export function getGatewayBannerVideoFiles(visuals?: PublicEmbedVisuals): AttachmentBuilder[] {
-  if (!visuals?.bannerVideo) return [];
-  return [
-    new AttachmentBuilder(Buffer.from(visuals.bannerVideo), {
-      name: BOT_BANNER_VIDEO_NAME,
-    }),
-  ];
-}
-
-export function getHttpBannerVideoFiles(
-  visuals?: PublicEmbedVisuals,
-): Array<{ name: string; data: Uint8Array; contentType: string }> {
-  if (!visuals?.bannerVideo) return [];
-  return [
-    {
-      name: BOT_BANNER_VIDEO_NAME,
-      data: visuals.bannerVideo,
-      contentType: 'video/mp4',
-    },
-  ];
 }
 
 export function applyPublicEmbedVisuals(
   embed: EmbedBuilder,
   visuals?: PublicEmbedVisuals,
+  options: { includeBanner?: boolean } = {},
 ): EmbedBuilder {
   if (!visuals) return embed;
 
@@ -245,6 +220,13 @@ export function applyPublicEmbedVisuals(
   if (rightThumbnail) {
     embed.setThumbnail(rightThumbnail);
   }
+
+  const siteUrl = process.env.URL?.trim();
+  const bannerUrl =
+    siteUrl && /^https:\/\//i.test(siteUrl)
+      ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
+      : DEFAULT_EMBED_BANNER_GIF_URL;
+  if (options.includeBanner !== false) embed.setImage(bannerUrl);
 
   return embed;
 }

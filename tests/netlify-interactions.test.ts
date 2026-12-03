@@ -31,9 +31,9 @@ import {
   applyPublicEmbedVisuals,
   buildGatewayPublicVisuals,
   createThemeEmbed,
+  DEFAULT_EMBED_BANNER_GIF_URL,
   DEFAULT_ROLE_ICON_URL,
   emojiToTwemojiUrl,
-  getHttpBannerVideoFiles,
   GLYPHS,
   heading,
   resolveMemberRoleVisuals,
@@ -420,7 +420,6 @@ describe('Netlify HTTP interactions & signature verification', () => {
       roleIconUrl: priorityResult.roleIconUrl,
       roleColorHex: priorityResult.roleColorHex,
       guildIconUrl: 'https://cdn.discordapp.com/icons/g1/icon.png',
-      bannerVideo: new Uint8Array([0, 1, 2]),
     };
     const embed = applyPublicEmbedVisuals(
       createThemeEmbed('info', 'Panel').setDescription('Konten panel'),
@@ -434,14 +433,13 @@ describe('Netlify HTTP interactions & signature verification', () => {
     );
     assert.equal(embed.color, 0xf59e0b);
     assert.ok(embed.description?.includes('<@123456>'));
-    assert.equal(embed.image, undefined);
-    assert.deepEqual(getHttpBannerVideoFiles(visuals), [
-      {
-        name: 'bot-banner.mp4',
-        data: visuals.bannerVideo,
-        contentType: 'video/mp4',
-      },
-    ]);
+    const siteUrl = process.env.URL?.trim();
+    assert.equal(
+      embed.image?.url,
+      siteUrl && /^https:\/\//i.test(siteUrl)
+        ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
+        : DEFAULT_EMBED_BANNER_GIF_URL,
+    );
   });
 
   it('handles interactive /category, /channel, and /role direct modals and delete dropdown', async () => {

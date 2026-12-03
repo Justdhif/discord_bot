@@ -52,7 +52,7 @@ describe('interactive button theme', () => {
       description: null,
       mode: 'single',
       roles: [{ roleId: 'role-1', label: '🔴 Red', emoji: '🔴' }],
-      visuals: { actorUsername: 'Admin', bannerVideo: new Uint8Array([1]) },
+      visuals: { actorUsername: 'Admin' },
     });
 
     assert.deepEqual(panel.components, []);
@@ -61,7 +61,7 @@ describe('interactive button theme', () => {
       panel.embeds[0].data.description ?? '',
       /React dengan emoji|Gunakan reaction/,
     );
-    assert.equal(panel.embeds[0].data.image, undefined);
+    assert.ok(panel.embeds[0].data.image?.url?.endsWith('/banners/embed-banner.gif'));
   });
 
   it('builds a role panel form with a mode selector', () => {
