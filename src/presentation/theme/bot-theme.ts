@@ -17,6 +17,9 @@ export const THEME_COLORS = {
   danger: 0xef4444,
 } as const;
 
+export const DEFAULT_EMBED_BANNER_GIF_URL =
+  'https://raw.githubusercontent.com/Justdhif/discord_bot/main/public/banners/embed-banner.gif';
+
 export const GLYPHS = {
   anchor: '◈',
   spark: '✦',
@@ -226,7 +229,7 @@ export function applyPublicEmbedVisuals(
 
   embed.setAuthor({
     name: visuals.actorUsername,
-    iconURL: visuals.roleIconUrl ?? DEFAULT_ROLE_ICON_URL,
+    ...(visuals.actorAvatarUrl ? { iconURL: visuals.actorAvatarUrl } : {}),
   });
 
   if (visuals.roleColorHex && visuals.roleColorHex > 0) {
@@ -245,6 +248,13 @@ export function applyPublicEmbedVisuals(
   if (rightThumbnail) {
     embed.setThumbnail(rightThumbnail);
   }
+
+  const siteUrl = process.env.URL?.trim();
+  const bannerUrl =
+    siteUrl && /^https:\/\//i.test(siteUrl)
+      ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
+      : DEFAULT_EMBED_BANNER_GIF_URL;
+  embed.setImage(bannerUrl);
 
   return embed;
 }

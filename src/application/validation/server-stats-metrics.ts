@@ -85,6 +85,33 @@ const METRIC_BY_KEY = new Map<ServerStatMetric, ServerStatMetricOption>(
   SERVER_STAT_METRICS.map((item) => [item.key, item]),
 );
 
+const LEGACY_STATS_COUNTERS: ReadonlyArray<{ prefix: string; metric: ServerStatMetric }> = [
+  { prefix: '◈ Members: ', metric: 'total_members' },
+  { prefix: '◈ Humans: ', metric: 'humans' },
+  { prefix: '◈ Bots: ', metric: 'bots' },
+];
+
+export function parseStatsCounterChannelName(
+  name: string,
+): { metric: ServerStatMetric; roleLabel: string | null } | null {
+  const legacyCounter = LEGACY_STATS_COUNTERS.find((item) => name.startsWith(item.prefix));
+  if (legacyCounter) return { metric: legacyCounter.metric, roleLabel: null };
+
+  const option = SERVER_STAT_METRICS.find((item) =>
+    name.startsWith(`「${item.emoji}」│`),
+  );
+  if (!option) return null;
+
+  const body = name.slice(`「${option.emoji}」│`.length);
+  const separatorIndex = body.lastIndexOf(': ');
+  if (separatorIndex <= 0) return null;
+
+  return {
+    metric: option.key,
+    roleLabel: option.key === 'role_members' ? body.slice(0, separatorIndex) : null,
+  };
+}
+
 export function encodeStatsMetricsMask(metrics: readonly ServerStatMetric[]): number {
   let mask = 0;
   for (const key of metrics) {

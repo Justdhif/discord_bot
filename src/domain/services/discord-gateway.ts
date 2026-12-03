@@ -168,6 +168,7 @@ export interface DiscordGateway {
     mentionable?: boolean;
   }>;
   getGuildCounts(guildId: string, targetRoleId?: string | null): Promise<GuildCountsSnapshot>;
+  getGuildRoles(guildId: string): Promise<Array<{ id: string; name: string }>>;
   createStatsChannels(guildId: string, counts: GuildCountsSnapshot): Promise<CreatedStatsChannels>;
   createCustomStatsChannels(
     input: CustomStatsChannelsInput,

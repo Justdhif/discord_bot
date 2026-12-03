@@ -806,6 +806,18 @@ async function handleChatCommand(
     };
   }
 
+  if (commandName === 'update-stats') {
+    const result = await useCases.configureGuild.updateServerStats(guildId);
+    return {
+      embeds: [
+        formatSuccessEmbed(
+          'Stats Updated',
+          `${result.updatedChannels} dari ${result.checkedChannels} counter voice channel diperbarui.`,
+        ).toJSON(),
+      ],
+    };
+  }
+
   if (commandName === 'setup-status') {
     const [guildInfo, config] = await Promise.all([
       fetchGuildSummary(rest, guildId),

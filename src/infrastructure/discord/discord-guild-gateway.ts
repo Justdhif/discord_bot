@@ -673,6 +673,12 @@ export class DiscordGuildGateway implements DiscordGateway {
     };
   }
 
+  async getGuildRoles(guildId: string): Promise<Array<{ id: string; name: string }>> {
+    const guild = await this.fetchGuild(guildId);
+    const roles = await guild.roles.fetch();
+    return roles.map((role) => ({ id: role.id, name: role.name }));
+  }
+
   async createStatsChannels(
     guildId: string,
     counts: GuildCountsSnapshot,

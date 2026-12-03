@@ -24,6 +24,7 @@ import {
   setupGreetingCommand,
   setupStatsCommand,
   setupStatusCommand,
+  updateStatsCommand,
   setupVerifyCommand,
   setupVoiceCommand,
 } from './setup.command.js';
@@ -31,6 +32,7 @@ import {
 export const BOT_COMMANDS: BotCommand[] = [
   setupVerifyCommand,
   setupStatsCommand,
+  updateStatsCommand,
   setupStatusCommand,
   setupVoiceCommand,
   setupGreetingCommand,

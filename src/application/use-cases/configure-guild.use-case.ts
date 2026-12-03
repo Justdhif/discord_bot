@@ -8,6 +8,11 @@ import type {
   GuildCountsSnapshot,
   ServerStatMetric,
 } from '../../domain/services/discord-gateway.js';
+import { formatLowerMiddleDotWords } from '../validation/channel-naming.js';
+import {
+  buildStatChannelDisplayName,
+  parseStatsCounterChannelName,
+} from '../validation/server-stats-metrics.js';
 import {
   MAX_BANNER_BYTES,
   validateOptionalBannerUrl,
@@ -145,6 +150,65 @@ export class ConfigureGuildUseCase {
     targetRoleId: string | null = null,
   ): Promise<GuildCountsSnapshot> {
     return this.gateway.getGuildCounts(guildId, targetRoleId);
+  }
+
+  async updateServerStats(
+    guildId: string,
+  ): Promise<{ checkedChannels: number; updatedChannels: number }> {
+    const config = await this.configRepo.getByGuildId(guildId);
+    if (!config.statsCategoryId) {
+      throw new ValidationError('Belum ada counter stats. Jalankan `/setup-stats` terlebih dahulu.');
+    }
+
+    const structure = await this.gateway.getGuildStructureContext(config.guildId);
+    const counters = (structure.channels ?? [])
+      .filter((channel) => channel.parentId === config.statsCategoryId)
+      .map((channel) => ({
+        channel,
+        parsed: parseStatsCounterChannelName(channel.name),
+      }))
+      .filter(
+        (item): item is typeof item & { parsed: NonNullable<typeof item.parsed> } =>
+          item.parsed !== null,
+      );
+    if (counters.length === 0) {
+      throw new ValidationError('Tidak menemukan counter stats di category yang dikonfigurasi.');
+    }
+
+    const roleCounters = counters.filter((item) => item.parsed.metric === 'role_members');
+    const [baseCounts, roles] = await Promise.all([
+      this.gateway.getGuildCounts(config.guildId),
+      roleCounters.length > 0 ? this.gateway.getGuildRoles(config.guildId) : Promise.resolve([]),
+    ]);
+    const roleCounts = new Map<string, GuildCountsSnapshot>();
+    let updatedChannels = 0;
+
+    for (const { channel, parsed } of counters) {
+      let counts = baseCounts;
+      if (parsed.metric === 'role_members') {
+        const roleLabel = parsed.roleLabel ?? '';
+        const matchingRoles = roles.filter(
+          (item) => formatLowerMiddleDotWords(item.name, 'role') === roleLabel,
+        );
+        if (matchingRoles.length !== 1) {
+          throw new ValidationError(
+            `Role untuk counter \`${roleLabel}\` tidak ditemukan atau namanya duplikat. Ubah nama role lalu jalankan ulang \`/setup-stats\`.`,
+          );
+        }
+        const role = matchingRoles[0]!;
+
+        const cachedCounts = roleCounts.get(role.id);
+        counts = cachedCounts ?? (await this.gateway.getGuildCounts(config.guildId, role.id));
+        roleCounts.set(role.id, counts);
+      }
+
+      const name = buildStatChannelDisplayName(parsed.metric, counts);
+      if (name === channel.name) continue;
+      await this.gateway.editChannel({ guildId: config.guildId, channelId: channel.id, name });
+      updatedChannels += 1;
+    }
+
+    return { checkedChannels: counters.length, updatedChannels };
   }
 
   private resolveBannerPatch(

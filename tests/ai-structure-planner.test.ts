@@ -131,6 +131,12 @@ function createStubGateway(calls: {
         boostTier: 0,
       };
     },
+    async getGuildRoles() {
+      return [
+        { id: 'everyone-id', name: '@everyone' },
+        { id: 'mod-id', name: 'Moderator' },
+      ];
+    },
     async createStatsChannels() {
       return {
         categoryId: 'c1',

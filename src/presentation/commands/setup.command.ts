@@ -66,6 +66,12 @@ const setupStatsBuilder = new SlashCommandBuilder()
       .setDescription('Role target opsional untuk metrik Role Holders'),
   );
 
+const updateStatsBuilder = new SlashCommandBuilder()
+  .setName('update-stats')
+  .setDescription('Perbarui counter voice channel Server Stats')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+  .setContexts(InteractionContextType.Guild);
+
 const setupStatusBuilder = new SlashCommandBuilder()
   .setName('setup-status')
   .setDescription('Lihat konfigurasi fitur bot saat ini')
@@ -221,6 +227,24 @@ export const setupStatsCommand: BotCommand = {
         initialRole?.id ?? null,
       ),
       flags: MessageFlags.Ephemeral,
+    });
+  },
+};
+
+export const updateStatsCommand: BotCommand = {
+  name: 'update-stats',
+  toJSON: () => updateStatsBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const result = await useCases.configureGuild.updateServerStats(interaction.guildId);
+    await interaction.editReply({
+      embeds: [
+        formatSuccessEmbed(
+          'Stats Updated',
+          `${result.updatedChannels} dari ${result.checkedChannels} counter voice channel diperbarui.`,
+        ),
+      ],
     });
   },
 };

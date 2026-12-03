@@ -746,6 +746,11 @@ export class DiscordRestGateway implements DiscordGateway {
     };
   }
 
+  async getGuildRoles(guildId: string): Promise<Array<{ id: string; name: string }>> {
+    const roles = (await this.rest.get(Routes.guildRoles(guildId))) as APIRole[];
+    return roles.map((role) => ({ id: role.id, name: role.name }));
+  }
+
   async createStatsChannels(
     guildId: string,
     counts: GuildCountsSnapshot,

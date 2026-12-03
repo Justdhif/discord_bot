@@ -31,6 +31,7 @@ import {
   applyPublicEmbedVisuals,
   buildGatewayPublicVisuals,
   createThemeEmbed,
+  DEFAULT_EMBED_BANNER_GIF_URL,
   DEFAULT_ROLE_ICON_URL,
   emojiToTwemojiUrl,
   getHttpBannerVideoFiles,
@@ -176,6 +177,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
   it('executes HTTP chat commands, stats builder interactions, and enforces permissions', async () => {
     let ensuredBotRoleForGuild: string | null = null;
     let customStatsCall: { metrics: string[]; roleId: string | null } | null = null;
+    let updateStatsCall = 0;
     const useCases = {
       configureGuild: {
         async setupCustomServerStats(
@@ -194,6 +196,10 @@ describe('Netlify HTTP interactions & signature verification', () => {
             })),
             counts: { guildName: 'Aesthetic Guild' },
           };
+        },
+        async updateServerStats() {
+          updateStatsCall += 1;
+          return { checkedChannels: 3, updatedChannels: 2 };
         },
       },
       manageRoles: {
@@ -246,6 +252,22 @@ describe('Netlify HTTP interactions & signature verification', () => {
     assert.equal(okRes.embeds[0]?.title, heading(GLYPHS.spark, 'Server Stats Builder'));
     assert.equal(okRes.components?.length, 3);
     assert.equal(ensuredBotRoleForGuild, null);
+
+    const updateStatsInteraction = {
+      ...adminInteraction,
+      data: { id: 'cmd-update-stats', name: 'update-stats', type: 1 },
+    } as unknown as APIInteraction;
+    assert.equal(
+      resolveInitialHttpAck(updateStatsInteraction).data?.flags,
+      MessageFlags.Ephemeral,
+    );
+    const updateStatsRes = await executeHttpInteraction(updateStatsInteraction, {
+      rest,
+      useCases,
+    });
+    assert.equal(updateStatsRes.embeds[0]?.title, heading(GLYPHS.spark, 'Stats Updated'));
+    assert.ok(updateStatsRes.embeds[0]?.description?.includes('2 dari 3'));
+    assert.equal(updateStatsCall, 1);
 
     const mask = encodeStatsMetricsMask(['bots', 'no_role_members', 'role_members']);
     assert.deepEqual(decodeStatsMetricsMask(mask), ['bots', 'role_members', 'no_role_members']);
@@ -312,6 +334,11 @@ describe('Netlify HTTP interactions & signature verification', () => {
     const deniedRes = await executeHttpInteraction(nonAdminInteraction, { rest, useCases });
     assert.equal(deniedRes.flags, MessageFlags.Ephemeral);
     assert.equal(deniedRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
+    const deniedStatsUpdate = await executeHttpInteraction(
+      { ...updateStatsInteraction, member: nonAdminInteraction.member } as APIInteraction,
+      { rest, useCases },
+    );
+    assert.equal(deniedStatsUpdate.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
 
     const lockedUseCases = {
       ...useCases,
@@ -390,6 +417,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     const visuals = {
       actorId: '123456',
       actorUsername: 'didip0644_14058',
+      actorAvatarUrl: 'https://cdn.discordapp.com/avatars/123456/avatar.png',
       roleIconUrl: priorityResult.roleIconUrl,
       roleColorHex: priorityResult.roleColorHex,
       guildIconUrl: 'https://cdn.discordapp.com/icons/g1/icon.png',
@@ -401,10 +429,19 @@ describe('Netlify HTTP interactions & signature verification', () => {
     ).toJSON();
 
     assert.equal(embed.author?.name, 'didip0644_14058');
-    assert.equal(embed.author?.icon_url, emojiToTwemojiUrl('👑'));
+    assert.equal(
+      embed.author?.icon_url,
+      'https://cdn.discordapp.com/avatars/123456/avatar.png',
+    );
     assert.equal(embed.color, 0xf59e0b);
     assert.ok(embed.description?.includes('<@123456>'));
-    assert.equal(embed.image, undefined);
+    const siteUrl = process.env.URL?.trim();
+    assert.equal(
+      embed.image?.url,
+      siteUrl && /^https:\/\//i.test(siteUrl)
+        ? `${siteUrl.replace(/\/$/, '')}/banners/embed-banner.gif`
+        : DEFAULT_EMBED_BANNER_GIF_URL,
+    );
     assert.deepEqual(getHttpBannerVideoFiles(visuals), [
       {
         name: 'bot-banner.mp4',
