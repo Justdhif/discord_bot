@@ -39,6 +39,8 @@ describe('interactive button theme', () => {
 
     assert.equal(component?.type, ComponentType.StringSelect);
     assert.equal(component?.custom_id, SELF_ROLE_SELECT_ID);
+    assert.match(panel.embeds[0].data.description ?? '', /Member/);
+    assert.doesNotMatch(panel.embeds[0].data.description ?? '', /<@&role-1>/);
     assert.doesNotMatch(
       panel.embeds[0].data.description ?? '',
       /Pilih satu atau beberapa role|Pilih ulang role/,
@@ -56,7 +58,8 @@ describe('interactive button theme', () => {
     });
 
     assert.deepEqual(panel.components, []);
-    assert.match(panel.embeds[0].data.description ?? '', /🔴 <@&role-1>/);
+    assert.match(panel.embeds[0].data.description ?? '', /🔴 \| Red/);
+    assert.doesNotMatch(panel.embeds[0].data.description ?? '', /<@&role-1>/);
     assert.doesNotMatch(
       panel.embeds[0].data.description ?? '',
       /React dengan emoji|Gunakan reaction/,

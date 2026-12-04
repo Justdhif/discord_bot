@@ -402,7 +402,9 @@ export function formatSelfRolePanelMessage(params: {
 } {
   const roleLines = params.roles.map(
     (item) =>
-      `${GLYPHS.pointer} ${params.mode === 'single' && item.emoji ? `${item.emoji} ` : ''}<@&${item.roleId}>`,
+      item.emoji
+        ? `${item.emoji} | ${item.label.replace(item.emoji, '').trim()}`
+        : item.label,
   );
   const description = params.description?.trim();
 
