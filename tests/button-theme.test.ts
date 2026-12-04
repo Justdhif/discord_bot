@@ -53,13 +53,12 @@ describe('interactive button theme', () => {
       title: 'Pilih Warna',
       description: null,
       mode: 'single',
-      roles: [{ roleId: 'role-1', label: '🔴 Red', emoji: '🔴' }],
+      roles: [{ roleId: 'role-1', label: '\u2764 Red', emoji: '\u2764' }],
       visuals: { actorUsername: 'Admin' },
     });
 
     assert.deepEqual(panel.components, []);
-    assert.match(panel.embeds[0].data.description ?? '', /🔴 Red/);
-    assert.doesNotMatch(panel.embeds[0].data.description ?? '', /🔴 \|/);
+    assert.ok(panel.embeds[0].data.description?.includes('\u2764\uFE0F Red'));
     assert.doesNotMatch(panel.embeds[0].data.description ?? '', /<@&role-1>/);
     assert.doesNotMatch(
       panel.embeds[0].data.description ?? '',

@@ -400,12 +400,12 @@ export function formatSelfRolePanelMessage(params: {
   embeds: [EmbedBuilder];
   components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>>;
 } {
-  const roleLines = params.roles.map(
-    (item) =>
-      item.emoji
-        ? `${item.emoji} ${item.label.replace(item.emoji, '').trim()}`
-        : item.label,
-  );
+  const roleLines = params.roles.map((item) => {
+    if (!item.emoji) return item.label;
+
+    const displayEmoji = item.emoji === '\u2764' ? '\u2764\uFE0F' : item.emoji;
+    return `${displayEmoji} ${item.label.replace(item.emoji, '').trim()}`;
+  });
   const description = params.description?.trim();
 
   const embed = applyPublicEmbedVisuals(
