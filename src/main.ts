@@ -11,6 +11,7 @@ import { ManageBotProfileUseCase } from './application/use-cases/manage-bot-prof
 import { ManageChannelsUseCase } from './application/use-cases/manage-channels.use-case.js';
 import { ManageDailyGreetingsUseCase } from './application/use-cases/manage-daily-greetings.use-case.js';
 import { ManageDownloaderUseCase } from './application/use-cases/manage-downloader.use-case.js';
+import { ManageAmPremiumUseCase } from './application/use-cases/manage-am-premium.use-case.js';
 import { ManageInvitesUseCase } from './application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from './application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from './application/use-cases/manage-temp-voice.use-case.js';
@@ -22,6 +23,7 @@ import { GroqStructurePlanner } from './infrastructure/ai/groq-structure-planner
 import { loadEnvConfig } from './infrastructure/config/env.js';
 import { DiscordGuildGateway } from './infrastructure/discord/discord-guild-gateway.js';
 import { ApiDownloaderClient } from './infrastructure/downloader/api-downloader.client.js';
+import { HttpAmPremiumClient } from './infrastructure/am-premium/http-am-premium.client.js';
 import { InviteCache } from './infrastructure/discord/invite-cache.js';
 import { CanvasBannerRenderer } from './infrastructure/media/canvas-banner-renderer.js';
 import { PgBotPresenceRepository } from './infrastructure/persistence/pg-bot-presence.repository.js';
@@ -97,6 +99,7 @@ async function bootstrap(): Promise<void> {
     manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
     manageDownloader: new ManageDownloaderUseCase(downloaderRepo, gateway, downloaderClient),
+    manageAmPremium: new ManageAmPremiumUseCase(gateway, new HttpAmPremiumClient()),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
   };
 

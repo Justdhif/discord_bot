@@ -17,6 +17,7 @@ export const COMMAND_REQUIRED_PERMISSIONS: Record<string, bigint> = {
   'setup-voice': PermissionFlagsBits.ManageChannels,
   'setup-greeting': PermissionFlagsBits.ManageGuild,
   'setup-downloader': PermissionFlagsBits.ManageChannels,
+  'setup-ampremium': PermissionFlagsBits.ManageChannels,
   'setup-banner': PermissionFlagsBits.ManageGuild,
   'server-stats': PermissionFlagsBits.ManageGuild,
   category: PermissionFlagsBits.ManageChannels,

@@ -70,6 +70,13 @@ import {
   formatVerifyPanelMessage,
   formatVerifySuccessEmbed,
 } from '../formatters/member.formatter.js';
+import { formatAmPremiumPanelMessage } from '../formatters/am-premium.formatter.js';
+import {
+  AM_PREFIX,
+  buildAmPremiumModal,
+  handleAmPremiumModalSubmit,
+  isAmPremiumModalTrigger,
+} from '../helpers/am-premium-handler.js';
 import { parseVerifyMessageTarget } from '../commands/moderation.command.js';
 import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
 import {
@@ -334,6 +341,25 @@ export function tryExecuteFastHttpInteraction(
           },
         };
       }
+    }
+
+    if (
+      interaction.type === InteractionType.MessageComponent &&
+      isAmPremiumModalTrigger(interaction.data?.custom_id ?? '')
+    ) {
+      const userId = interaction.member?.user.id ?? interaction.user?.id;
+      if (!interaction.guild_id || !userId) {
+        throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
+      }
+      const modalJson = buildAmPremiumModal(interaction.data.custom_id).toJSON();
+      return {
+        type: InteractionResponseType.Modal,
+        data: {
+          custom_id: modalJson.custom_id,
+          title: modalJson.title,
+          components: modalJson.components,
+        },
+      };
     }
 
     if (
@@ -954,6 +980,37 @@ async function handleChatCommand(
           `Category <#${setupResult.categoryId}> siap dengan 3 channel khusus:\n• <#${setupResult.spotifyChannelId}> (\`/play\`)\n• <#${setupResult.tiktokChannelId}> (\`/tiktok\`)\n• <#${setupResult.instagramChannelId}> (\`/instagram\`)`,
         ).toJSON(),
       ],
+    };
+  }
+
+  if (commandName === 'setup-ampremium') {
+    const channelId = options.getSnowflake('channel');
+    const categoryId = options.getSnowflake('category');
+    const [guildInfo, setupResult] = await Promise.all([
+      fetchGuildSummary(rest, guildId),
+      useCases.manageAmPremium.setupPanelChannel({
+        guildId,
+        channelId,
+        categoryId,
+      }),
+    ]);
+    const visuals = await fetchHttpPublicVisuals(
+      rest,
+      guildId,
+      member,
+      guildInfo,
+      useCases.configureGuild,
+    );
+    await sendChannelPayload(
+      rest,
+      setupResult.channelId,
+      formatAmPremiumPanelMessage(guildInfo.name, visuals),
+    );
+    const statusText = setupResult.created
+      ? `Channel baru <#${setupResult.channelId}> berhasil dibuat dan panel AM Premium Generator sudah dikirim.`
+      : `Panel AM Premium Generator berhasil dikirim ke <#${setupResult.channelId}>.`;
+    return {
+      embeds: [formatSuccessEmbed('AM Premium Panel Ready', statusText).toJSON()],
     };
   }
 
@@ -1617,6 +1674,15 @@ export async function executeHttpInteraction(
           files: result.files,
           attachmentDownloadLabel: result.attachmentDownloadLabel,
         };
+      }
+
+      if (modal.data.custom_id.startsWith(AM_PREFIX)) {
+        const result = await handleAmPremiumModalSubmit({
+          customId: modal.data.custom_id,
+          data: extractModalData(modal),
+          useCases: runtime.useCases,
+        });
+        return { embeds: result.embeds.map((e) => e.toJSON()) };
       }
 
       if (modal.data.custom_id.startsWith(TEMP_VOICE_PREFIX)) {

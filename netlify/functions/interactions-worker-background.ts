@@ -10,6 +10,7 @@ import { ManageBotProfileUseCase } from '../../src/application/use-cases/manage-
 import { ManageChannelsUseCase } from '../../src/application/use-cases/manage-channels.use-case.js';
 import { ManageDailyGreetingsUseCase } from '../../src/application/use-cases/manage-daily-greetings.use-case.js';
 import { ManageDownloaderUseCase } from '../../src/application/use-cases/manage-downloader.use-case.js';
+import { ManageAmPremiumUseCase } from '../../src/application/use-cases/manage-am-premium.use-case.js';
 import { ManageInvitesUseCase } from '../../src/application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from '../../src/application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from '../../src/application/use-cases/manage-temp-voice.use-case.js';
@@ -22,6 +23,7 @@ import { GroqStructurePlanner } from '../../src/infrastructure/ai/groq-structure
 import { loadEnvConfig } from '../../src/infrastructure/config/env.js';
 import { DiscordRestGateway } from '../../src/infrastructure/discord/discord-rest-gateway.js';
 import { ApiDownloaderClient } from '../../src/infrastructure/downloader/api-downloader.client.js';
+import { HttpAmPremiumClient } from '../../src/infrastructure/am-premium/http-am-premium.client.js';
 import { PgBotPresenceRepository } from '../../src/infrastructure/persistence/pg-bot-presence.repository.js';
 import { PgDailyGreetingRepository } from '../../src/infrastructure/persistence/pg-daily-greeting.repository.js';
 import {
@@ -131,6 +133,7 @@ export default async function handler(req: Request): Promise<Response> {
     manageTempVoice: new ManageTempVoiceUseCase(tempVoiceRepo, gateway),
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
     manageDownloader: new ManageDownloaderUseCase(downloaderRepo, gateway, downloaderClient),
+    manageAmPremium: new ManageAmPremiumUseCase(gateway, new HttpAmPremiumClient()),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
   };
 

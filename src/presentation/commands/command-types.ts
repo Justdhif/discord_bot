@@ -15,6 +15,7 @@ import type { ManageRolesUseCase } from '../../application/use-cases/manage-role
 import type { ManageTempVoiceUseCase } from '../../application/use-cases/manage-temp-voice.use-case.js';
 import type { ModerateMemberUseCase } from '../../application/use-cases/moderate-member.use-case.js';
 import type { VerifyMemberUseCase } from '../../application/use-cases/verify-member.use-case.js';
+import type { ManageAmPremiumUseCase } from '../../application/use-cases/manage-am-premium.use-case.js';
 
 export interface AppUseCases {
   configureGuild: ConfigureGuildUseCase;
@@ -27,6 +28,7 @@ export interface AppUseCases {
   manageTempVoice: ManageTempVoiceUseCase;
   manageDailyGreetings: ManageDailyGreetingsUseCase;
   manageDownloader: ManageDownloaderUseCase;
+  manageAmPremium: ManageAmPremiumUseCase;
   moderateMember: ModerateMemberUseCase;
   manageBotProfile: ManageBotProfileUseCase;
   accessPolicy: CommandAccessPolicy;

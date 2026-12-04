@@ -74,6 +74,12 @@ import {
   publishGatewayTempVoicePanel,
   TEMP_VOICE_PREFIX,
 } from '../helpers/temp-voice-handler.js';
+import {
+  AM_PREFIX,
+  buildAmPremiumModal,
+  handleAmPremiumModalSubmit,
+  isAmPremiumModalTrigger,
+} from '../helpers/am-premium-handler.js';
 import { buildGatewayPublicVisuals } from '../theme/bot-theme.js';
 import {
   formatErrorEmbed,
@@ -698,6 +704,17 @@ export function registerEvents(
         return;
       }
 
+      if (interaction.isModalSubmit() && interaction.customId.startsWith(AM_PREFIX)) {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const result = await handleAmPremiumModalSubmit({
+          customId: interaction.customId,
+          data: extractModalData(interaction),
+          useCases,
+        });
+        await interaction.editReply({ embeds: result.embeds });
+        return;
+      }
+
       if (interaction.isModalSubmit() && isDownloaderLyricsModalSubmit(interaction.customId)) {
         await interaction.deferUpdate();
         return;
@@ -777,6 +794,10 @@ export function registerEvents(
       }
 
       if (interaction.isButton()) {
+        if (isAmPremiumModalTrigger(interaction.customId)) {
+          await interaction.showModal(buildAmPremiumModal(interaction.customId));
+          return;
+        }
         if (interaction.customId.startsWith(SELF_ROLE_BUTTON_PREFIX)) {
           const roleId = interaction.customId.slice(SELF_ROLE_BUTTON_PREFIX.length);
           await handleSelfRoleToggle(interaction, [roleId], useCases);

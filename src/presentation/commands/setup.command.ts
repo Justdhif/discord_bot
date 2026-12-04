@@ -19,6 +19,7 @@ import { formatSuccessEmbed } from '../formatters/common.formatter.js';
 import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
 import { formatDownloaderSetupBuilderMessage } from '../formatters/downloader.formatter.js';
 import { formatVerifyPanelMessage } from '../formatters/member.formatter.js';
+import { formatAmPremiumPanelMessage } from '../formatters/am-premium.formatter.js';
 import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
 import { publishGatewayDownloaderPanel } from '../helpers/downloader-handler.js';
 import { publishGatewayTempVoicePanel } from '../helpers/temp-voice-handler.js';
@@ -441,6 +442,60 @@ export const setupBannerCommand: BotCommand = {
 
     await interaction.editReply({
       embeds: [formatEmbedBannerUpdatedEmbed(updated.embedBannerUrl)],
+    });
+  },
+};
+
+const setupAmPremiumBuilder = new SlashCommandBuilder()
+  .setName('setup-ampremium')
+  .setDescription('Pasang panel AM Premium Generator di channel yang dipilih atau buat channel baru')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+  .setContexts(InteractionContextType.Guild)
+  .addChannelOption((opt) =>
+    opt
+      .setName('channel')
+      .setDescription('Channel tujuan panel (kosongkan untuk buat channel baru otomatis)')
+      .addChannelTypes(ChannelType.GuildText)
+      .setRequired(false),
+  )
+  .addChannelOption((opt) =>
+    opt
+      .setName('category')
+      .setDescription('Kategori untuk channel baru jika channel tidak dipilih (opsional)')
+      .addChannelTypes(ChannelType.GuildCategory)
+      .setRequired(false),
+  );
+
+export const setupAmPremiumCommand: BotCommand = {
+  name: 'setup-ampremium',
+  toJSON: () => setupAmPremiumBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guild || !interaction.guildId) return;
+    const channel = interaction.options.getChannel('channel');
+    const category = interaction.options.getChannel('category');
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const [setupResult, visuals] = await Promise.all([
+      useCases.manageAmPremium.setupPanelChannel({
+        guildId: interaction.guildId,
+        channelId: channel?.id ?? null,
+        categoryId: category?.id ?? null,
+      }),
+      buildGatewayPublicVisuals(interaction, useCases.configureGuild),
+    ]);
+
+    const targetChannel = await interaction.guild.channels.fetch(setupResult.channelId);
+    if (!targetChannel || !targetChannel.isSendable()) {
+      throw new ValidationError('Channel AM Premium tidak valid atau tidak mendukung pengiriman pesan.');
+    }
+
+    await targetChannel.send(formatAmPremiumPanelMessage(interaction.guild.name, visuals));
+    const statusText = setupResult.created
+      ? `Channel baru <#${setupResult.channelId}> berhasil dibuat dan panel AM Premium Generator sudah dikirim.`
+      : `Panel AM Premium Generator berhasil dikirim ke <#${setupResult.channelId}>.`;
+
+    await interaction.editReply({
+      embeds: [formatSuccessEmbed('AM Premium Panel Ready', statusText)],
     });
   },
 };
