@@ -12,7 +12,7 @@ import {
   serverStatsCommand,
   tiktokCommand,
 } from './community.command.js';
-import { kickCommand } from './moderation.command.js';
+import { kickCommand, verifyCommand, verifyMessageContextBuilder } from './moderation.command.js';
 import {
   giveRoleCommand,
   roleCommand,
@@ -52,6 +52,7 @@ export const BOT_COMMANDS: BotCommand[] = [
   tiktokCommand,
   instagramCommand,
   kickCommand,
+  verifyCommand,
 ];
 
 export const COMMAND_MAP = new Map<string, BotCommand>(
@@ -64,7 +65,7 @@ export async function registerSlashCommands(
   guildId: string | null,
 ): Promise<void> {
   const rest = new REST().setToken(token);
-  const body = BOT_COMMANDS.map((cmd) => cmd.toJSON());
+  const body = [...BOT_COMMANDS.map((cmd) => cmd.toJSON()), verifyMessageContextBuilder.toJSON()];
 
   if (guildId) {
     await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body });

@@ -1,7 +1,5 @@
 import {
-  ActionRowBuilder,
   AttachmentBuilder,
-  ButtonBuilder,
   type EmbedBuilder,
   type GuildMember,
   type MessageCreateOptions,
@@ -10,6 +8,7 @@ import type {
   MemberJoinResult,
   MemberLeaveResult,
 } from '../../application/use-cases/handle-member-events.use-case.js';
+import type { VerifyMemberResult } from '../../application/use-cases/verify-member.use-case.js';
 import {
   applyPublicEmbedVisuals,
   badge,
@@ -18,9 +17,6 @@ import {
   type PublicEmbedVisuals,
   subtext,
 } from '../theme/bot-theme.js';
-import { createInteractiveButton } from '../theme/button-theme.js';
-
-export const VERIFY_BUTTON_ID = 'verify:member';
 
 export function formatWelcomeMessage(
   member: GuildMember,
@@ -104,11 +100,12 @@ export function formatVerifyPanelMessage(
   visuals?: PublicEmbedVisuals,
 ): {
   embeds: [EmbedBuilder];
-  components: [ActionRowBuilder<ButtonBuilder>];
+  components: [];
 } {
   const title = customTitle?.trim() || 'Server Verification';
-  const body = customDescription?.trim() ||
-    'Klik tombol di bawah untuk memverifikasi akun dan membuka akses seluruh channel server.';
+  const body =
+    customDescription?.trim() ||
+    'Verifikasi member dilakukan oleh Admin/Staff pada pesan member (**Apps → Verify**) atau melalui command `/verify`.';
 
   const embed = applyPublicEmbedVisuals(
     createThemeEmbed('info', title, GLYPHS.check),
@@ -121,13 +118,39 @@ export function formatVerifyPanelMessage(
       '',
       `${GLYPHS.branch} **Role Verifikasi:** <@&${roleId}>`,
       '',
-      subtext('Verifikasi instan • Aman & otomatis'),
+      subtext('Verifikasi oleh staff • Reaction ✅ & role otomatis'),
     ].join('\n'),
   );
 
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    createInteractiveButton(VERIFY_BUTTON_ID, '✅'),
-  );
+  return { embeds: [embed], components: [] };
+}
 
-  return { embeds: [embed], components: [row] };
+export function formatVerifySuccessEmbed(
+  userId: string,
+  result: VerifyMemberResult,
+  reacted: boolean,
+): EmbedBuilder {
+  const isNew = result.status === 'verified';
+  const note = reacted
+    ? isNew
+      ? 'Reaction ✅ ditambahkan dan role verifikasi telah dipasang.'
+      : 'Reaction ✅ ditambahkan • Member sudah memiliki role verifikasi.'
+    : isNew
+      ? 'Role verifikasi berhasil dipasang.'
+      : 'Member sudah memiliki role verifikasi sebelumnya.';
+
+  return createThemeEmbed(
+    'success',
+    isNew ? 'Member Verified' : 'Already Verified',
+    GLYPHS.check,
+  ).setDescription(
+    [
+      `${badge('verification')} ${badge(isNew ? 'approved' : 'active')}`,
+      '',
+      `${GLYPHS.pointer} **Member:** <@${userId}>`,
+      `${GLYPHS.branch} **Role:** <@&${result.roleId}>`,
+      '',
+      subtext(note),
+    ].join('\n'),
+  );
 }

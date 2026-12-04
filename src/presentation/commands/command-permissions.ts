@@ -22,6 +22,8 @@ export const COMMAND_REQUIRED_PERMISSIONS: Record<string, bigint> = {
   category: PermissionFlagsBits.ManageChannels,
   channel: PermissionFlagsBits.ManageChannels,
   'cleanup-server': PermissionFlagsBits.Administrator,
+  verify: PermissionFlagsBits.ManageRoles,
+  Verify: PermissionFlagsBits.ManageRoles,
   role: PermissionFlagsBits.ManageRoles,
   'give-role': PermissionFlagsBits.ManageRoles,
   'take-role': PermissionFlagsBits.ManageRoles,

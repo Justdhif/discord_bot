@@ -81,8 +81,8 @@ import {
 } from '../formatters/common.formatter.js';
 import {
   formatLeaveMessage,
+  formatVerifySuccessEmbed,
   formatWelcomeMessage,
-  VERIFY_BUTTON_ID,
 } from '../formatters/member.formatter.js';
 import {
   addAttachmentDownloadButton,
@@ -102,24 +102,6 @@ async function sendTextChannelEmbed(
     (await client.channels.fetch(channelId).catch(() => null));
   if (!channel || !channel.isSendable()) return;
   await channel.send(payload).catch(() => undefined);
-}
-
-async function handleVerifyButton(
-  interaction: ButtonInteraction,
-  useCases: AppUseCases,
-): Promise<void> {
-  if (!interaction.guildId) return;
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-  const result = await useCases.verifyMember.verify(interaction.guildId, interaction.user.id);
-  const message =
-    result.status === 'verified'
-      ? `Akun Anda telah terverifikasi dan role <@&${result.roleId}> berhasil dipasang.`
-      : `Akun Anda sudah terverifikasi sebelumnya (<@&${result.roleId}>).`;
-
-  await interaction.editReply({
-    embeds: [formatSuccessEmbed('Verification Complete', message)],
-  });
 }
 
 async function handleSelfRoleToggle(
@@ -762,11 +744,39 @@ export function registerEvents(
         return;
       }
 
-      if (interaction.isButton()) {
-        if (interaction.customId === VERIFY_BUTTON_ID) {
-          await handleVerifyButton(interaction, useCases);
-          return;
+      if (interaction.isMessageContextMenuCommand() && interaction.commandName === 'Verify') {
+        if (!interaction.guildId) return;
+        assertCommandAllowed({
+          userId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS.Verify ?? null,
+          policy: useCases.accessPolicy,
+        });
+        const targetMessage = interaction.targetMessage;
+        if (targetMessage.author.bot) {
+          throw new ValidationError('Bot tidak memerlukan verifikasi member.');
         }
+
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const result = await useCases.verifyMember.verify(
+          interaction.guildId,
+          targetMessage.author.id,
+        );
+        let reacted = false;
+        await targetMessage
+          .react('✅')
+          .then(() => {
+            reacted = true;
+          })
+          .catch(() => {});
+
+        await interaction.editReply({
+          embeds: [formatVerifySuccessEmbed(targetMessage.author.id, result, reacted)],
+        });
+        return;
+      }
+
+      if (interaction.isButton()) {
         if (interaction.customId.startsWith(SELF_ROLE_BUTTON_PREFIX)) {
           const roleId = interaction.customId.slice(SELF_ROLE_BUTTON_PREFIX.length);
           await handleSelfRoleToggle(interaction, [roleId], useCases);

@@ -83,7 +83,7 @@ describe('Netlify HTTP interactions & signature verification', () => {
     } as unknown as APIInteraction;
     const component = {
       type: InteractionType.MessageComponent,
-      data: { custom_id: 'verify:member' },
+      data: { custom_id: 'selfrole:toggle:r1' },
     } as unknown as APIInteraction;
 
     assert.equal(isEphemeralHttpInteraction(publicCmd), false);
@@ -349,27 +349,80 @@ describe('Netlify HTTP interactions & signature verification', () => {
     });
     assert.equal(unlistedAdminRes.embeds[0]?.title, heading(GLYPHS.cross, 'Action Blocked'));
 
-    const verifyClick = {
+    const reactions: string[] = [];
+    const verifyRest = {
+      put: async (route: string) => {
+        reactions.push(route);
+        return {};
+      },
+    } as unknown as typeof rest;
+
+    const verifyContext = {
       id: 'int-2',
       application_id: 'app-1',
       token: 'tok-2',
       version: 1,
-      type: InteractionType.MessageComponent,
+      type: InteractionType.ApplicationCommand,
       guild_id: 'g1',
       channel_id: 'ch1',
-      message: { id: 'msg-1' },
       member: {
-        permissions: '0',
-        user: { id: 'u2', username: 'member', discriminator: '0', avatar: null },
+        permissions: String(1n << 28n),
+        user: { id: 'u1', username: 'admin', discriminator: '0', avatar: null },
       },
       data: {
-        component_type: 2,
-        custom_id: 'verify:member',
+        id: 'cmd-verify-ctx',
+        name: 'Verify',
+        type: 3,
+        target_id: 'msg-target-1',
+        resolved: {
+          messages: {
+            'msg-target-1': {
+              id: 'msg-target-1',
+              channel_id: 'ch1',
+              author: { id: 'u2', username: 'member', discriminator: '0', avatar: null },
+            },
+          },
+        },
       },
     } as unknown as APIInteraction;
 
-    const verifyRes = await executeHttpInteraction(verifyClick, { rest, useCases });
-    assert.equal(verifyRes.embeds[0]?.title, heading(GLYPHS.spark, 'Verification Complete'));
+    const verifyCtxRes = await executeHttpInteraction(verifyContext, { rest: verifyRest, useCases });
+    assert.equal(verifyCtxRes.embeds[0]?.title, heading(GLYPHS.check, 'Member Verified'));
+    assert.equal(reactions.length, 1);
+    assert.ok(reactions[0]?.includes('/channels/ch1/messages/msg-target-1/reactions/'));
+
+    const verifySlash = {
+      id: 'int-3',
+      application_id: 'app-1',
+      token: 'tok-3',
+      version: 1,
+      type: InteractionType.ApplicationCommand,
+      guild_id: 'g1',
+      channel_id: 'ch1',
+      member: {
+        permissions: String(1n << 28n),
+        user: { id: 'u1', username: 'admin', discriminator: '0', avatar: null },
+      },
+      data: {
+        id: 'cmd-verify-slash',
+        name: 'verify',
+        type: 1,
+        options: [
+          { name: 'user', type: 6, value: 'u2' },
+          { name: 'message', type: 3, value: '987654321098765432' },
+        ],
+        resolved: {
+          users: {
+            u2: { id: 'u2', username: 'member', discriminator: '0', avatar: null },
+          },
+        },
+      },
+    } as unknown as APIInteraction;
+
+    const verifySlashRes = await executeHttpInteraction(verifySlash, { rest: verifyRest, useCases });
+    assert.equal(verifySlashRes.embeds[0]?.title, heading(GLYPHS.check, 'Member Verified'));
+    assert.equal(reactions.length, 2);
+    assert.ok(reactions[1]?.includes('/channels/ch1/messages/987654321098765432/reactions/'));
   });
 
   it('resolves role-priority emoji icon, white circle default, and role color on public embeds', () => {

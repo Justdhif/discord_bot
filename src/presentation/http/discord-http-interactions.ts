@@ -4,10 +4,12 @@ import {
   type APIChatInputApplicationCommandInteraction,
   type APIGuild,
   type APIInteraction,
+  type APIMessageApplicationCommandInteraction,
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
   type APIRole,
   type APIUser,
+  ApplicationCommandType,
   ComponentType,
   type EmbedBuilder,
   InteractionResponseType,
@@ -66,8 +68,9 @@ import { createLinkButton } from '../theme/button-theme.js';
 import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
 import {
   formatVerifyPanelMessage,
-  VERIFY_BUTTON_ID,
+  formatVerifySuccessEmbed,
 } from '../formatters/member.formatter.js';
+import { parseVerifyMessageTarget } from '../commands/moderation.command.js';
 import { sendGreetingBannerMessage } from '../helpers/daily-greeting-dispatcher.js';
 import {
   buildManageHubPanel,
@@ -1121,6 +1124,26 @@ async function handleChatCommand(
     };
   }
 
+  if (commandName === 'verify') {
+    const target = options.getResolvedUser('user');
+    const targetId = target?.id ?? options.getRequiredSnowflake('user');
+    if (target?.bot) {
+      throw new ValidationError('Bot tidak memerlukan verifikasi member.');
+    }
+    const msgTarget = parseVerifyMessageTarget(
+      options.getString('message'),
+      interaction.channel_id ?? null,
+    );
+    const result = await useCases.verifyMember.verify(guildId, targetId);
+    const reacted = msgTarget
+      ? await reactCheckOnHttpMessage(rest, msgTarget.channelId, msgTarget.messageId)
+      : false;
+
+    return {
+      embeds: [formatVerifySuccessEmbed(targetId, result, reacted).toJSON()],
+    };
+  }
+
   throw new ValidationError(`Command \`/${commandName}\` tidak dikenali.`);
 }
 
@@ -1385,15 +1408,6 @@ async function handleComponentInteraction(
     };
   }
 
-  if (customId === VERIFY_BUTTON_ID) {
-    const result = await runtime.useCases.verifyMember.verify(guildId, userId);
-    const message =
-      result.status === 'verified'
-        ? `Akun Anda telah terverifikasi dan role <@&${result.roleId}> berhasil dipasang.`
-        : `Akun Anda sudah terverifikasi sebelumnya (<@&${result.roleId}>).`;
-    return { embeds: [formatSuccessEmbed('Verification Complete', message).toJSON()] };
-  }
-
   let roleIds: string[] = [];
   if (
     interaction.data.component_type === ComponentType.Button &&
@@ -1425,12 +1439,69 @@ async function handleComponentInteraction(
   return { embeds: [formatSuccessEmbed('Roles Updated', lines.join('\n')).toJSON()] };
 }
 
+async function reactCheckOnHttpMessage(
+  rest: REST,
+  channelId: string,
+  messageId: string,
+): Promise<boolean> {
+  return rest
+    .put(Routes.channelMessageOwnReaction(channelId, messageId, encodeURIComponent('✅')))
+    .then(() => true)
+    .catch(() => false);
+}
+
+async function handleMessageContextVerify(
+  interaction: APIMessageApplicationCommandInteraction,
+  runtime: HttpInteractionRuntime,
+): Promise<HttpInteractionPayload> {
+  const guildId = interaction.guild_id;
+  const member = interaction.member;
+  if (!guildId || !member) {
+    throw new ValidationError('Command ini hanya dapat dijalankan di dalam server.');
+  }
+  assertCommandAllowed({
+    userId: member.user.id,
+    memberPermissionBits: member.permissions ? BigInt(member.permissions) : null,
+    requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS.Verify ?? null,
+    policy: runtime.useCases.accessPolicy,
+  });
+
+  const targetId = interaction.data.target_id;
+  const targetMessage = interaction.data.resolved?.messages?.[targetId];
+  if (!targetMessage) {
+    throw new ValidationError('Pesan target tidak ditemukan.');
+  }
+  if (targetMessage.author.bot) {
+    throw new ValidationError('Bot tidak memerlukan verifikasi member.');
+  }
+
+  const result = await runtime.useCases.verifyMember.verify(guildId, targetMessage.author.id);
+  const reacted = await reactCheckOnHttpMessage(
+    runtime.rest,
+    targetMessage.channel_id,
+    targetMessage.id,
+  );
+
+  return {
+    embeds: [formatVerifySuccessEmbed(targetMessage.author.id, result, reacted).toJSON()],
+  };
+}
+
 export async function executeHttpInteraction(
   interaction: APIInteraction,
   runtime: HttpInteractionRuntime,
 ): Promise<HttpInteractionPayload> {
   try {
     if (interaction.type === InteractionType.ApplicationCommand) {
+      if (
+        interaction.data.type === ApplicationCommandType.Message &&
+        interaction.data.name === 'Verify'
+      ) {
+        return await handleMessageContextVerify(
+          interaction as APIMessageApplicationCommandInteraction,
+          runtime,
+        );
+      }
       if (!('options' in interaction.data) && interaction.data.type !== 1) {
         throw new ValidationError('Tipe command tidak didukung.');
       }
