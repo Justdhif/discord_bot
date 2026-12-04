@@ -403,7 +403,7 @@ export function formatSelfRolePanelMessage(params: {
   const roleLines = params.roles.map(
     (item) =>
       item.emoji
-        ? `${item.emoji} | ${item.label.replace(item.emoji, '').trim()}`
+        ? `${item.emoji} ${item.label.replace(item.emoji, '').trim()}`
         : item.label,
   );
   const description = params.description?.trim();

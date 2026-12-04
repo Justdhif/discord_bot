@@ -58,7 +58,8 @@ describe('interactive button theme', () => {
     });
 
     assert.deepEqual(panel.components, []);
-    assert.match(panel.embeds[0].data.description ?? '', /🔴 \| Red/);
+    assert.match(panel.embeds[0].data.description ?? '', /🔴 Red/);
+    assert.doesNotMatch(panel.embeds[0].data.description ?? '', /🔴 \|/);
     assert.doesNotMatch(panel.embeds[0].data.description ?? '', /<@&role-1>/);
     assert.doesNotMatch(
       panel.embeds[0].data.description ?? '',
