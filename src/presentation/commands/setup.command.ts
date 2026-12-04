@@ -9,8 +9,12 @@ import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats
 import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { ServerStatMetric } from '../../domain/services/discord-gateway.js';
+import type { NicknameTagPosition } from '../../domain/entities/role-nickname.js';
 import {
   formatEmbedBannerUpdatedEmbed,
+  formatRoleNicknameListEmbed,
+  formatRoleNicknameRemovedEmbed,
+  formatRoleNicknameRuleEmbed,
   formatSetupStatusEmbed,
   formatStatsBuilderMessage,
   formatTempVoiceSetupBuilderMessage,
@@ -496,6 +500,100 @@ export const setupAmPremiumCommand: BotCommand = {
 
     await interaction.editReply({
       embeds: [formatSuccessEmbed('AM Premium Panel Ready', statusText)],
+    });
+  },
+};
+
+const setupNicknameBuilder = new SlashCommandBuilder()
+  .setName('setup-nickname')
+  .setDescription('Atur tag nickname otomatis per role (depan/belakang) tanpa menghapus nickname user')
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageNicknames)
+  .setContexts(InteractionContextType.Guild)
+  .addSubcommand((sub) =>
+    sub
+      .setName('set')
+      .setDescription('Pasang atau ubah tag nickname untuk role tertentu')
+      .addRoleOption((opt) => opt.setName('role').setDescription('Role target').setRequired(true))
+      .addStringOption((opt) =>
+        opt
+          .setName('tag')
+          .setDescription('Teks/icon yang ditambahkan ke nickname (mis. ✓ atau ♈)')
+          .setMaxLength(16)
+          .setRequired(true),
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('position')
+          .setDescription('Letak tag di nickname')
+          .setRequired(true)
+          .addChoices(
+            { name: 'Depan (Prefix)', value: 'prefix' },
+            { name: 'Belakang (Suffix)', value: 'suffix' },
+          ),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('remove')
+      .setDescription('Hapus aturan tag nickname dari suatu role')
+      .addRoleOption((opt) => opt.setName('role').setDescription('Role target').setRequired(true)),
+  )
+  .addSubcommand((sub) =>
+    sub.setName('list').setDescription('Lihat semua aturan tag nickname di server'),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName('sync')
+      .setDescription('Sinkronkan nickname member sesuai role yang dimilikinya sekarang')
+      .addUserOption((opt) => opt.setName('user').setDescription('Member target').setRequired(true)),
+  );
+
+export const setupNicknameCommand: BotCommand = {
+  name: 'setup-nickname',
+  toJSON: () => setupNicknameBuilder.toJSON(),
+  async execute(interaction, useCases) {
+    if (!interaction.guildId) return;
+    const sub = interaction.options.getSubcommand(true);
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    if (sub === 'set') {
+      const role = interaction.options.getRole('role', true);
+      const tag = interaction.options.getString('tag', true);
+      const position = interaction.options.getString('position', true) as NicknameTagPosition;
+      const rule = await useCases.manageRoleNicknames.setRule({
+        guildId: interaction.guildId,
+        roleId: role.id,
+        tag,
+        position,
+      });
+      await interaction.editReply({ embeds: [formatRoleNicknameRuleEmbed(rule)] });
+      return;
+    }
+
+    if (sub === 'remove') {
+      const role = interaction.options.getRole('role', true);
+      await useCases.manageRoleNicknames.removeRule(interaction.guildId, role.id);
+      await interaction.editReply({ embeds: [formatRoleNicknameRemovedEmbed(role.id)] });
+      return;
+    }
+
+    if (sub === 'list') {
+      const rules = await useCases.manageRoleNicknames.listRules(interaction.guildId);
+      await interaction.editReply({ embeds: [formatRoleNicknameListEmbed(rules)] });
+      return;
+    }
+
+    const user = interaction.options.getUser('user', true);
+    const updated = await useCases.manageRoleNicknames.syncMember(interaction.guildId, user.id);
+    await interaction.editReply({
+      embeds: [
+        formatSuccessEmbed(
+          'Nickname Synced',
+          updated
+            ? `Nickname <@${user.id}> berhasil diperbarui sesuai aturan role.`
+            : `Nickname <@${user.id}> sudah sesuai (atau tidak dapat diubah oleh bot).`,
+        ),
+      ],
     });
   },
 };

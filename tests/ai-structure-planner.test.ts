@@ -108,6 +108,9 @@ function createStubGateway(calls: {
     async removeRole() {
       return true;
     },
+    async syncMemberNickname() {
+      return false;
+    },
     async toggleRole() {
       return 'added';
     },

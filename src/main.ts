@@ -12,6 +12,7 @@ import { ManageChannelsUseCase } from './application/use-cases/manage-channels.u
 import { ManageDailyGreetingsUseCase } from './application/use-cases/manage-daily-greetings.use-case.js';
 import { ManageDownloaderUseCase } from './application/use-cases/manage-downloader.use-case.js';
 import { ManageAmPremiumUseCase } from './application/use-cases/manage-am-premium.use-case.js';
+import { ManageRoleNicknamesUseCase } from './application/use-cases/manage-role-nicknames.use-case.js';
 import { ManageInvitesUseCase } from './application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from './application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from './application/use-cases/manage-temp-voice.use-case.js';
@@ -37,6 +38,7 @@ import { PgGuildConfigRepository } from './infrastructure/persistence/pg-guild-c
 import { PgInviteRepository } from './infrastructure/persistence/pg-invite.repository.js';
 import { PgLevelingRepository } from './infrastructure/persistence/pg-leveling.repository.js';
 import { PgSelfRoleRepository } from './infrastructure/persistence/pg-self-role.repository.js';
+import { PgRoleNicknameRepository } from './infrastructure/persistence/pg-role-nickname.repository.js';
 import { PgTempVoiceRepository } from './infrastructure/persistence/pg-temp-voice.repository.js';
 import { registerSlashCommands } from './presentation/commands/command-registry.js';
 import type { AppUseCases } from './presentation/commands/command-types.js';
@@ -68,6 +70,7 @@ async function bootstrap(): Promise<void> {
   const tempVoiceRepo = new PgTempVoiceRepository(pool);
   const dailyGreetingRepo = new PgDailyGreetingRepository(pool);
   const downloaderRepo = new PgDownloaderRepository(pool);
+  const roleNicknameRepo = new PgRoleNicknameRepository(pool);
 
   const gateway = new DiscordGuildGateway(client);
   const downloaderClient = new ApiDownloaderClient({
@@ -100,6 +103,7 @@ async function bootstrap(): Promise<void> {
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
     manageDownloader: new ManageDownloaderUseCase(downloaderRepo, gateway, downloaderClient),
     manageAmPremium: new ManageAmPremiumUseCase(gateway, new HttpAmPremiumClient()),
+    manageRoleNicknames: new ManageRoleNicknamesUseCase(roleNicknameRepo, gateway),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
   };
 

@@ -11,6 +11,7 @@ import { ManageChannelsUseCase } from '../../src/application/use-cases/manage-ch
 import { ManageDailyGreetingsUseCase } from '../../src/application/use-cases/manage-daily-greetings.use-case.js';
 import { ManageDownloaderUseCase } from '../../src/application/use-cases/manage-downloader.use-case.js';
 import { ManageAmPremiumUseCase } from '../../src/application/use-cases/manage-am-premium.use-case.js';
+import { ManageRoleNicknamesUseCase } from '../../src/application/use-cases/manage-role-nicknames.use-case.js';
 import { ManageInvitesUseCase } from '../../src/application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from '../../src/application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from '../../src/application/use-cases/manage-temp-voice.use-case.js';
@@ -35,6 +36,7 @@ import { PgGuildConfigRepository } from '../../src/infrastructure/persistence/pg
 import { PgInviteRepository } from '../../src/infrastructure/persistence/pg-invite.repository.js';
 import { PgLevelingRepository } from '../../src/infrastructure/persistence/pg-leveling.repository.js';
 import { PgSelfRoleRepository } from '../../src/infrastructure/persistence/pg-self-role.repository.js';
+import { PgRoleNicknameRepository } from '../../src/infrastructure/persistence/pg-role-nickname.repository.js';
 import { PgTempVoiceRepository } from '../../src/infrastructure/persistence/pg-temp-voice.repository.js';
 import type { AppUseCases } from '../../src/presentation/commands/command-types.js';
 import { formatErrorEmbed } from '../../src/presentation/formatters/common.formatter.js';
@@ -105,6 +107,7 @@ export default async function handler(req: Request): Promise<Response> {
   const tempVoiceRepo = new PgTempVoiceRepository(pool);
   const dailyGreetingRepo = new PgDailyGreetingRepository(pool);
   const downloaderRepo = new PgDownloaderRepository(pool);
+  const roleNicknameRepo = new PgRoleNicknameRepository(pool);
   const downloaderClient = new ApiDownloaderClient({
     baseUrl: env.downloaderApiUrl,
     apiKey: env.downloaderApiKey,
@@ -134,6 +137,7 @@ export default async function handler(req: Request): Promise<Response> {
     manageDailyGreetings: new ManageDailyGreetingsUseCase(dailyGreetingRepo),
     manageDownloader: new ManageDownloaderUseCase(downloaderRepo, gateway, downloaderClient),
     manageAmPremium: new ManageAmPremiumUseCase(gateway, new HttpAmPremiumClient()),
+    manageRoleNicknames: new ManageRoleNicknamesUseCase(roleNicknameRepo, gateway),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
   };
 

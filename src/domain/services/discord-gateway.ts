@@ -181,4 +181,9 @@ export interface DiscordGateway {
   updateBotAvatar(imageData: Uint8Array | null): Promise<{ avatarUrl: string }>;
   updateBotBanner(imageData: Uint8Array | null): Promise<{ bannerUrl: string | null }>;
   updateBotPresence(config: BotPresenceConfig): Promise<BotPresenceConfig>;
+  syncMemberNickname(
+    guildId: string,
+    userId: string,
+    computeNext: (currentDisplayName: string, memberRoleIds: string[]) => string | null,
+  ): Promise<boolean>;
 }

@@ -28,6 +28,7 @@ import {
   resolveGuildAttachmentLimitBytes,
 } from '../../domain/entities/downloader.js';
 import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
+import type { NicknameTagPosition } from '../../domain/entities/role-nickname.js';
 import {
   PermissionError,
   ValidationError,
@@ -48,6 +49,9 @@ import {
   formatServerStatsEmbed,
   formatSetupStatusEmbed,
   formatEmbedBannerUpdatedEmbed,
+  formatRoleNicknameListEmbed,
+  formatRoleNicknameRemovedEmbed,
+  formatRoleNicknameRuleEmbed,
   formatStatsBuilderMessage,
   formatTempVoiceControlMessage,
   formatTempVoiceSetupBuilderMessage,
@@ -537,15 +541,31 @@ export function resolveInitialHttpAck(interaction: APIInteraction): {
 
 class OptionReader {
   private readonly byName = new Map<string, APIApplicationCommandInteractionDataOption>();
+  private readonly subcommandName: string | null = null;
 
   constructor(
     options: APIApplicationCommandInteractionDataOption[] | undefined,
     private readonly resolvedUsers: Record<string, APIUser> = {},
     private readonly resolvedAttachments: Record<string, APIAttachment> = {},
   ) {
+    const first = options?.[0];
+    if (first && first.type === 1 && 'options' in first) {
+      this.subcommandName = first.name;
+      for (const opt of first.options ?? []) {
+        this.byName.set(opt.name, opt);
+      }
+      return;
+    }
     for (const opt of options ?? []) {
       this.byName.set(opt.name, opt);
     }
+  }
+
+  getSubcommand(): string {
+    if (!this.subcommandName) {
+      throw new ValidationError('Subcommand wajib dipilih.');
+    }
+    return this.subcommandName;
   }
 
   private getRawValue(name: string): unknown {
@@ -1014,6 +1034,40 @@ async function handleChatCommand(
     };
   }
 
+  if (commandName === 'setup-nickname') {
+    const sub = options.getSubcommand();
+    if (sub === 'set') {
+      const rule = await useCases.manageRoleNicknames.setRule({
+        guildId,
+        roleId: options.getRequiredSnowflake('role'),
+        tag: options.getRequiredString('tag'),
+        position: options.getRequiredString('position') as NicknameTagPosition,
+      });
+      return { embeds: [formatRoleNicknameRuleEmbed(rule).toJSON()] };
+    }
+    if (sub === 'remove') {
+      const roleId = options.getRequiredSnowflake('role');
+      await useCases.manageRoleNicknames.removeRule(guildId, roleId);
+      return { embeds: [formatRoleNicknameRemovedEmbed(roleId).toJSON()] };
+    }
+    if (sub === 'list') {
+      const rules = await useCases.manageRoleNicknames.listRules(guildId);
+      return { embeds: [formatRoleNicknameListEmbed(rules).toJSON()] };
+    }
+    const targetUserId = options.getRequiredSnowflake('user');
+    const updated = await useCases.manageRoleNicknames.syncMember(guildId, targetUserId);
+    return {
+      embeds: [
+        formatSuccessEmbed(
+          'Nickname Synced',
+          updated
+            ? `Nickname <@${targetUserId}> berhasil diperbarui sesuai aturan role.`
+            : `Nickname <@${targetUserId}> sudah sesuai (atau tidak dapat diubah oleh bot).`,
+        ).toJSON(),
+      ],
+    };
+  }
+
   if (commandName in COMMAND_TO_MGMT_ENTITY) {
     const panel = buildManageHubPanel(COMMAND_TO_MGMT_ENTITY[commandName]!, member.user.id);
     return {
@@ -1046,6 +1100,9 @@ async function handleChatCommand(
         roleId,
         actorTag,
       );
+      if (changed) {
+        await useCases.manageRoleNicknames?.syncMember(guildId, targetUserId).catch(() => {});
+      }
       const summary = changed
         ? `Role **${roleName}** diberikan kepada <@${targetUserId}>.`
         : `<@${targetUserId}> sudah memiliki role **${roleName}**.`;
@@ -1058,6 +1115,9 @@ async function handleChatCommand(
       roleId,
       actorTag,
     );
+    if (changed) {
+      await useCases.manageRoleNicknames?.syncMember(guildId, targetUserId).catch(() => {});
+    }
     const summary = changed
       ? `Role **${roleName}** dicabut dari <@${targetUserId}>.`
       : `<@${targetUserId}> memang tidak memiliki role **${roleName}**.`;
@@ -1192,6 +1252,7 @@ async function handleChatCommand(
       interaction.channel_id ?? null,
     );
     const result = await useCases.verifyMember.verify(guildId, targetId);
+    await useCases.manageRoleNicknames?.syncMember(guildId, targetId).catch(() => {});
     const reacted = msgTarget
       ? await reactCheckOnHttpMessage(rest, msgTarget.channelId, msgTarget.messageId)
       : false;
@@ -1488,6 +1549,7 @@ async function handleComponentInteraction(
     interaction.message.id,
     roleIds,
   );
+  await runtime.useCases.manageRoleNicknames?.syncMember(guildId, userId).catch(() => {});
   const lines = results.map((item) =>
     item.action === 'added'
       ? `**Diambil:** <@&${item.roleId}>`
@@ -1533,6 +1595,9 @@ async function handleMessageContextVerify(
   }
 
   const result = await runtime.useCases.verifyMember.verify(guildId, targetMessage.author.id);
+  await runtime.useCases.manageRoleNicknames
+    ?.syncMember(guildId, targetMessage.author.id)
+    .catch(() => {});
   const reacted = await reactCheckOnHttpMessage(
     runtime.rest,
     targetMessage.channel_id,

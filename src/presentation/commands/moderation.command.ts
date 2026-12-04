@@ -103,6 +103,7 @@ export const verifyCommand: BotCommand = {
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const result = await useCases.verifyMember.verify(interaction.guildId, target.id);
+    await useCases.manageRoleNicknames.syncMember(interaction.guildId, target.id).catch(() => {});
 
     let reacted = false;
     if (msgTarget) {

@@ -117,5 +117,13 @@ export async function ensurePgSchema(pool: Pool): Promise<void> {
     ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS tiktok_channel_id TEXT;
     ALTER TABLE downloader_configs ADD COLUMN IF NOT EXISTS instagram_channel_id TEXT;
     ALTER TABLE guild_configs ADD COLUMN IF NOT EXISTS embed_banner_url TEXT;
+
+    CREATE TABLE IF NOT EXISTS role_nickname_rules (
+      guild_id TEXT NOT NULL,
+      role_id TEXT NOT NULL,
+      tag TEXT NOT NULL,
+      position TEXT NOT NULL DEFAULT 'prefix',
+      PRIMARY KEY (guild_id, role_id)
+    );
   `);
 }

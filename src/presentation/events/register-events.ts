@@ -124,6 +124,9 @@ async function handleSelfRoleToggle(
     interaction.message.id,
     roleIds,
   );
+  await useCases.manageRoleNicknames
+    .syncMember(interaction.guildId, interaction.user.id)
+    .catch(() => {});
 
   const lines = results.map((item) =>
     item.action === 'added'
@@ -244,6 +247,18 @@ export function registerEvents(
       }
     } catch (error) {
       console.error('GuildMemberAdd handler error:', error);
+    }
+  });
+
+  client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
+    try {
+      const rolesChanged =
+        oldMember.roles.cache.size !== newMember.roles.cache.size ||
+        oldMember.roles.cache.some((role) => !newMember.roles.cache.has(role.id));
+      if (!rolesChanged) return;
+      await useCases.manageRoleNicknames.syncMember(newMember.guild.id, newMember.id);
+    } catch (error) {
+      console.error('GuildMemberUpdate nickname sync error:', error);
     }
   });
 
@@ -779,6 +794,9 @@ export function registerEvents(
           interaction.guildId,
           targetMessage.author.id,
         );
+        await useCases.manageRoleNicknames
+          .syncMember(interaction.guildId, targetMessage.author.id)
+          .catch(() => {});
         let reacted = false;
         await targetMessage
           .react('✅')

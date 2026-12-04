@@ -575,6 +575,23 @@ export class DiscordGuildGateway implements DiscordGateway {
     return true;
   }
 
+  async syncMemberNickname(
+    guildId: string,
+    userId: string,
+    computeNext: (currentDisplayName: string, memberRoleIds: string[]) => string | null,
+  ): Promise<boolean> {
+    const guild = await this.fetchGuild(guildId);
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member || !member.manageable) return false;
+
+    const current = member.nickname ?? member.user.globalName ?? member.user.username;
+    const next = computeNext(current, [...member.roles.cache.keys()]);
+    if (next === null || next === current) return false;
+
+    await member.setNickname(next, 'Auto role nickname tag').catch(() => null);
+    return true;
+  }
+
   async toggleRole(
     guildId: string,
     userId: string,

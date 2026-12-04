@@ -19,6 +19,7 @@ import type {
   BotPresenceStatus,
 } from '../../domain/entities/bot-profile.js';
 import type { GuildConfig } from '../../domain/entities/guild-config.js';
+import type { RoleNicknameRule } from '../../domain/entities/role-nickname.js';
 import type {
   SelfRoleItem,
   SelfRolePanelMode,
@@ -587,6 +588,53 @@ export function formatEmbedBannerUpdatedEmbed(bannerUrl: string | null): EmbedBu
       ].join('\n'),
     )
     .setImage(previewUrl);
+}
+
+export function formatRoleNicknameRuleEmbed(rule: RoleNicknameRule): EmbedBuilder {
+  const posLabel = rule.position === 'prefix' ? 'Depan (Prefix)' : 'Belakang (Suffix)';
+  return createThemeEmbed('success', 'Nickname Tag Saved', GLYPHS.check).setDescription(
+    [
+      `${badge('nickname')} ${badge(rule.position)}`,
+      '',
+      `${GLYPHS.pointer} **Role:** <@&${rule.roleId}>`,
+      `${GLYPHS.branch} **Tag:** \`${rule.tag}\``,
+      `${GLYPHS.branch} **Posisi:** \`${posLabel}\``,
+      '',
+      subtext('Otomatis diterapkan ke nickname member saat role ini dimiliki/diubah.'),
+    ].join('\n'),
+  );
+}
+
+export function formatRoleNicknameRemovedEmbed(roleId: string): EmbedBuilder {
+  return createThemeEmbed('success', 'Nickname Tag Removed', GLYPHS.check).setDescription(
+    [
+      badge('nickname'),
+      '',
+      `${GLYPHS.pointer} **Role:** <@&${roleId}>`,
+      '',
+      subtext('Aturan tag nickname untuk role ini telah dihapus.'),
+    ].join('\n'),
+  );
+}
+
+export function formatRoleNicknameListEmbed(rules: readonly RoleNicknameRule[]): EmbedBuilder {
+  const lines =
+    rules.length === 0
+      ? ['Belum ada aturan tag nickname di server ini.']
+      : rules.map(
+          (r) =>
+            `${GLYPHS.pointer} <@&${r.roleId}> ${GLYPHS.dot} \`${r.tag}\` (${r.position === 'prefix' ? 'Depan' : 'Belakang'})`,
+        );
+
+  return createThemeEmbed('info', 'Role Nickname Rules', GLYPHS.anchor).setDescription(
+    [
+      `${badge('nickname')} ${badge(`${rules.length} rules`)}`,
+      '',
+      ...lines,
+      '',
+      subtext('Gunakan /setup-nickname set untuk menambah atau mengubah tag role.'),
+    ].join('\n'),
+  );
 }
 
 export function formatCleanupResultEmbed(result: CleanupChannelsResult): EmbedBuilder {

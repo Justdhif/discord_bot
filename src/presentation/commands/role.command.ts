@@ -74,6 +74,9 @@ export const giveRoleCommand: BotCommand = {
       role.id,
       interaction.user.tag,
     );
+    if (changed) {
+      await useCases.manageRoleNicknames.syncMember(interaction.guildId, targetUser.id).catch(() => {});
+    }
 
     const summary = changed
       ? `Role **${roleName}** diberikan kepada <@${targetUser.id}>.`
@@ -97,6 +100,9 @@ export const takeRoleCommand: BotCommand = {
       role.id,
       interaction.user.tag,
     );
+    if (changed) {
+      await useCases.manageRoleNicknames.syncMember(interaction.guildId, targetUser.id).catch(() => {});
+    }
 
     const summary = changed
       ? `Role **${roleName}** dicabut dari <@${targetUser.id}>.`
