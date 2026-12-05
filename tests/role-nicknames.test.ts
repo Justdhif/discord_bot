@@ -102,6 +102,11 @@ describe('Role-based nickname prefix/suffix', () => {
 
     let nickname = 'Dhif';
     const gateway = {
+      getGuildRoles: async () => [
+        { id: 'r-zodiac', name: '♌│leo', unicodeEmoji: null },
+        { id: 'r-vip', name: 'vip', unicodeEmoji: '👑' },
+        { id: 'r-plain', name: 'member', unicodeEmoji: null },
+      ],
       syncMemberNickname: async (
         _guildId: string,
         _userId: string,
@@ -140,8 +145,8 @@ describe('Role-based nickname prefix/suffix', () => {
               type: 1,
               options: [
                 { name: 'role', type: 8, value: 'r-zodiac' },
-                { name: 'tag', type: 3, value: '♌' },
                 { name: 'position', type: 3, value: 'suffix' },
+                { name: 'source', type: 3, value: 'role_icon' },
               ],
             },
           ],
@@ -150,6 +155,39 @@ describe('Role-based nickname prefix/suffix', () => {
       { rest, useCases },
     );
     assert.ok(setRes.embeds[0]?.description?.includes('<@&r-zodiac>'));
+    assert.ok(setRes.embeds[0]?.description?.includes('♌'));
+
+    const customSetRes = await executeHttpInteraction(
+      {
+        id: 'i-nick-1b',
+        application_id: 'app-1',
+        type: InteractionType.ApplicationCommand,
+        guild_id: 'g1',
+        channel_id: 'c1',
+        token: 't1b',
+        version: 1,
+        member: { user: { id: 'u1', username: 'admin' }, permissions: String(1n << 27n) },
+        data: {
+          id: 'cmd-nick',
+          name: 'setup-nickname',
+          type: 1,
+          options: [
+            {
+              name: 'set',
+              type: 1,
+              options: [
+                { name: 'role', type: 8, value: 'r-plain' },
+                { name: 'position', type: 3, value: 'prefix' },
+                { name: 'source', type: 3, value: 'custom' },
+                { name: 'tag', type: 3, value: '[✓]' },
+              ],
+            },
+          ],
+        },
+      } as unknown as APIInteraction,
+      { rest, useCases },
+    );
+    assert.ok(customSetRes.embeds[0]?.description?.includes('[✓]'));
 
     const listRes = await executeHttpInteraction(
       {
@@ -226,6 +264,6 @@ describe('Role-based nickname prefix/suffix', () => {
       { rest, useCases },
     );
     assert.ok(removeRes.embeds[0]?.description?.includes('telah dihapus'));
-    assert.equal(store.size, 0);
+    assert.equal(store.size, 1);
   });
 });

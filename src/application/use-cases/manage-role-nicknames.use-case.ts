@@ -6,13 +6,17 @@ import {
 import { NotFoundError, ValidationError } from '../../domain/errors/domain-error.js';
 import type { RoleNicknameRepository } from '../../domain/repositories/role-nickname.repository.js';
 import type { DiscordGateway } from '../../domain/services/discord-gateway.js';
+import { sanitizeSingleEmoji } from '../validation/channel-naming.js';
 import { requireNonEmptyText } from '../validation/input-guards.js';
+
+export type RoleNicknameTagSource = 'role_icon' | 'custom';
 
 export interface SetRoleNicknameInput {
   guildId: string;
   roleId: string;
-  tag: string;
   position: NicknameTagPosition;
+  source?: RoleNicknameTagSource;
+  tag?: string | null;
 }
 
 export class ManageRoleNicknamesUseCase {
@@ -22,10 +26,29 @@ export class ManageRoleNicknamesUseCase {
   ) {}
 
   async setRule(input: SetRoleNicknameInput): Promise<RoleNicknameRule> {
-    const tag = requireNonEmptyText(input.tag, 'Tag nickname', 16);
     if (input.position !== 'prefix' && input.position !== 'suffix') {
       throw new ValidationError('Posisi tag harus `prefix` (depan) atau `suffix` (belakang).');
     }
+
+    let tag: string;
+    if (input.source === 'role_icon') {
+      const roles = await this.gateway.getGuildRoles(input.guildId);
+      const targetRole = roles.find((r) => r.id === input.roleId);
+      if (!targetRole) {
+        throw new NotFoundError('Role tidak ditemukan di server.');
+      }
+      const extracted =
+        sanitizeSingleEmoji(targetRole.unicodeEmoji) ?? sanitizeSingleEmoji(targetRole.name);
+      if (!extracted) {
+        throw new ValidationError(
+          'Role ini belum memiliki unicode emoji di ikon atau namanya. Pilih mode `Custom Emoji / Teks` lalu isi opsi `tag`.',
+        );
+      }
+      tag = extracted;
+    } else {
+      tag = requireNonEmptyText(input.tag ?? '', 'Tag nickname', 16);
+    }
+
     const rule: RoleNicknameRule = {
       guildId: input.guildId,
       roleId: input.roleId,

@@ -9,6 +9,7 @@ import { DEFAULT_STATS_METRICS } from '../../application/validation/server-stats
 import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
 import { ValidationError } from '../../domain/errors/domain-error.js';
 import type { ServerStatMetric } from '../../domain/services/discord-gateway.js';
+import type { RoleNicknameTagSource } from '../../application/use-cases/manage-role-nicknames.use-case.js';
 import type { NicknameTagPosition } from '../../domain/entities/role-nickname.js';
 import {
   formatEmbedBannerUpdatedEmbed,
@@ -516,13 +517,6 @@ const setupNicknameBuilder = new SlashCommandBuilder()
       .addRoleOption((opt) => opt.setName('role').setDescription('Role target').setRequired(true))
       .addStringOption((opt) =>
         opt
-          .setName('tag')
-          .setDescription('Teks/icon yang ditambahkan ke nickname (mis. ✓ atau ♈)')
-          .setMaxLength(16)
-          .setRequired(true),
-      )
-      .addStringOption((opt) =>
-        opt
           .setName('position')
           .setDescription('Letak tag di nickname')
           .setRequired(true)
@@ -530,6 +524,23 @@ const setupNicknameBuilder = new SlashCommandBuilder()
             { name: 'Depan (Prefix)', value: 'prefix' },
             { name: 'Belakang (Suffix)', value: 'suffix' },
           ),
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('source')
+          .setDescription('Sumber icon/tag nickname')
+          .setRequired(true)
+          .addChoices(
+            { name: 'Pakai Icon/Emoji Role Langsung', value: 'role_icon' },
+            { name: 'Custom Emoji / Teks', value: 'custom' },
+          ),
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('tag')
+          .setDescription('Teks/emoji custom jika memilih mode Custom Emoji / Teks')
+          .setMaxLength(16)
+          .setRequired(false),
       ),
   )
   .addSubcommand((sub) =>
@@ -558,13 +569,15 @@ export const setupNicknameCommand: BotCommand = {
 
     if (sub === 'set') {
       const role = interaction.options.getRole('role', true);
-      const tag = interaction.options.getString('tag', true);
       const position = interaction.options.getString('position', true) as NicknameTagPosition;
+      const source = interaction.options.getString('source', true) as RoleNicknameTagSource;
+      const tag = interaction.options.getString('tag');
       const rule = await useCases.manageRoleNicknames.setRule({
         guildId: interaction.guildId,
         roleId: role.id,
-        tag,
         position,
+        source,
+        tag,
       });
       await interaction.editReply({ embeds: [formatRoleNicknameRuleEmbed(rule)] });
       return;

@@ -28,6 +28,7 @@ import {
   resolveGuildAttachmentLimitBytes,
 } from '../../domain/entities/downloader.js';
 import type { GreetingSlot } from '../../domain/entities/daily-greeting.js';
+import type { RoleNicknameTagSource } from '../../application/use-cases/manage-role-nicknames.use-case.js';
 import type { NicknameTagPosition } from '../../domain/entities/role-nickname.js';
 import {
   PermissionError,
@@ -1040,8 +1041,9 @@ async function handleChatCommand(
       const rule = await useCases.manageRoleNicknames.setRule({
         guildId,
         roleId: options.getRequiredSnowflake('role'),
-        tag: options.getRequiredString('tag'),
         position: options.getRequiredString('position') as NicknameTagPosition,
+        source: (options.getString('source') as RoleNicknameTagSource | null) ?? 'custom',
+        tag: options.getString('tag'),
       });
       return { embeds: [formatRoleNicknameRuleEmbed(rule).toJSON()] };
     }
