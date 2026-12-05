@@ -45,11 +45,18 @@ export function computeTaggedNickname(params: {
   currentDisplayName: string;
   memberRoleIds: readonly string[];
   rules: readonly RoleNicknameRule[];
+  rolePositions?: ReadonlyMap<string, number>;
   maxLength?: number;
 }): string | null {
   const maxLength = params.maxLength ?? DISCORD_NICKNAME_MAX_LENGTH;
   const roleSet = new Set(params.memberRoleIds);
-  const activeRules = params.rules.filter((rule) => roleSet.has(rule.roleId));
+  const activeRules = params.rules
+    .filter((rule) => roleSet.has(rule.roleId))
+    .sort((a, b) => {
+      const posDiff =
+        (params.rolePositions?.get(b.roleId) ?? 0) - (params.rolePositions?.get(a.roleId) ?? 0);
+      return posDiff !== 0 ? posDiff : a.roleId.localeCompare(b.roleId);
+    });
 
   const baseName = stripKnownTags(params.currentDisplayName, params.rules);
   const prefixes = activeRules

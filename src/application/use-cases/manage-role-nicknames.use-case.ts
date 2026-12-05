@@ -51,12 +51,16 @@ export class ManageRoleNicknamesUseCase {
     const rules = await this.repo.listByGuild(guildId);
     if (rules.length === 0) return false;
 
-    return this.gateway.syncMemberNickname(guildId, userId, (currentDisplayName, memberRoleIds) =>
-      computeTaggedNickname({
-        currentDisplayName,
-        memberRoleIds,
-        rules,
-      }),
+    return this.gateway.syncMemberNickname(
+      guildId,
+      userId,
+      (currentDisplayName, memberRoleIds, rolePositions) =>
+        computeTaggedNickname({
+          currentDisplayName,
+          memberRoleIds,
+          rules,
+          rolePositions,
+        }),
     );
   }
 }

@@ -55,6 +55,29 @@ describe('Role-based nickname prefix/suffix', () => {
     assert.equal(cleared, 'Budi Santoso');
   });
 
+  it('orders multiple prefix and suffix tags by highest role position leftmost', () => {
+    const multiRules: RoleNicknameRule[] = [
+      { guildId: 'g1', roleId: 'role-low-pre', tag: '[M]', position: 'prefix' },
+      { guildId: 'g1', roleId: 'role-high-pre', tag: '[✓]', position: 'prefix' },
+      { guildId: 'g1', roleId: 'role-low-suf', tag: '♈', position: 'suffix' },
+      { guildId: 'g1', roleId: 'role-high-suf', tag: '👑', position: 'suffix' },
+    ];
+    const rolePositions = new Map<string, number>([
+      ['role-low-pre', 5],
+      ['role-high-pre', 20],
+      ['role-low-suf', 3],
+      ['role-high-suf', 15],
+    ]);
+
+    const next = computeTaggedNickname({
+      currentDisplayName: 'Dhif',
+      memberRoleIds: ['role-low-pre', 'role-high-pre', 'role-low-suf', 'role-high-suf'],
+      rules: multiRules,
+      rolePositions,
+    });
+    assert.equal(next, '[✓] [M] Dhif 👑 ♈');
+  });
+
   it('clamps long base nicknames to 32 characters while preserving tags', () => {
     const next = computeTaggedNickname({
       currentDisplayName: 'SuperLongNicknameThatExceedsThirtyTwoChars',

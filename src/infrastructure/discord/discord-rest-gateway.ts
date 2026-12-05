@@ -639,15 +639,27 @@ export class DiscordRestGateway implements DiscordGateway {
   async syncMemberNickname(
     guildId: string,
     userId: string,
-    computeNext: (currentDisplayName: string, memberRoleIds: string[]) => string | null,
+    computeNext: (
+      currentDisplayName: string,
+      memberRoleIds: string[],
+      rolePositions: ReadonlyMap<string, number>,
+    ) => string | null,
   ): Promise<boolean> {
-    const member = await this.fetchMember(guildId, userId).catch(() => null);
+    const [member, rawRoles] = await Promise.all([
+      this.fetchMember(guildId, userId).catch(() => null),
+      this.rest.get(Routes.guildRoles(guildId)).catch(() => null),
+    ]);
     if (!member) return false;
 
     const current = member.nick ?? member.user?.global_name ?? member.user?.username ?? '';
     if (!current) return false;
 
-    const next = computeNext(current, member.roles);
+    const rolePositions = new Map<string, number>(
+      Array.isArray(rawRoles)
+        ? (rawRoles as Array<{ id: string; position: number }>).map((r) => [r.id, r.position])
+        : [],
+    );
+    const next = computeNext(current, member.roles, rolePositions);
     if (next === null || next === current) return false;
 
     return this.rest

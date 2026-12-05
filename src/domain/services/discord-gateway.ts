@@ -184,6 +184,10 @@ export interface DiscordGateway {
   syncMemberNickname(
     guildId: string,
     userId: string,
-    computeNext: (currentDisplayName: string, memberRoleIds: string[]) => string | null,
+    computeNext: (
+      currentDisplayName: string,
+      memberRoleIds: string[],
+      rolePositions: ReadonlyMap<string, number>,
+    ) => string | null,
   ): Promise<boolean>;
 }
