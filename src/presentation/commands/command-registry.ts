@@ -5,6 +5,7 @@ import {
   cleanupServerCommand,
 } from './channel.command.js';
 import type { BotCommand } from './command-types.js';
+import { notifierCommand } from './notifier.command.js';
 import {
   downloadCommand,
   instagramCommand,
@@ -46,6 +47,7 @@ export const BOT_COMMANDS: BotCommand[] = [
   categoryCommand,
   channelCommand,
   cleanupServerCommand,
+  notifierCommand,
   roleCommand,
   giveRoleCommand,
   takeRoleCommand,

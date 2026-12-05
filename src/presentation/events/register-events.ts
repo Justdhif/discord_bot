@@ -96,6 +96,11 @@ import {
   formatDownloaderLyricsMessage,
   restoreDownloaderMessageSnapshot,
 } from '../formatters/downloader.formatter.js';
+import {
+  handleNotifierButton,
+  handleNotifierModalSubmit,
+  NOTIFIER_PREFIX,
+} from '../helpers/notifier-handler.js';
 import { formatLevelUpMessage } from '../formatters/progression.formatter.js';
 
 async function sendTextChannelEmbed(
@@ -352,6 +357,34 @@ export function registerEvents(
           policy: useCases.accessPolicy,
         });
         await command.execute(interaction, useCases);
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId.startsWith(NOTIFIER_PREFIX)) {
+        const modal = handleNotifierButton({
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          policy: useCases.accessPolicy,
+        });
+        if (modal) {
+          await interaction.showModal(modal);
+          return;
+        }
+      }
+
+      if (interaction.isModalSubmit() && interaction.customId.startsWith(NOTIFIER_PREFIX)) {
+        if (!interaction.guildId) return;
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const embed = await handleNotifierModalSubmit({
+          guildId: interaction.guildId,
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          data: extractModalData(interaction),
+          useCases,
+        });
+        await interaction.editReply({ embeds: [embed] });
         return;
       }
 

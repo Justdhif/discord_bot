@@ -125,5 +125,17 @@ export async function ensurePgSchema(pool: Pool): Promise<void> {
       position TEXT NOT NULL DEFAULT 'prefix',
       PRIMARY KEY (guild_id, role_id)
     );
+
+    CREATE TABLE IF NOT EXISTS social_notifier_configs (
+      guild_id TEXT PRIMARY KEY,
+      channel_id TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS social_notifier_profiles (
+      guild_id TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      profile_url TEXT NOT NULL,
+      PRIMARY KEY (guild_id, platform)
+    );
   `);
 }

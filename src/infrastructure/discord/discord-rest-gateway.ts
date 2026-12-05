@@ -181,6 +181,7 @@ export class DiscordRestGateway implements DiscordGateway {
     if (!channel || ('guild_id' in channel && channel.guild_id !== guildId)) {
       throw new NotFoundError('Channel atau category tidak ditemukan di server ini.');
     }
+
     const overwrites =
       'permission_overwrites' in channel && Array.isArray(channel.permission_overwrites)
         ? channel.permission_overwrites.map((ow) => ({
@@ -200,6 +201,15 @@ export class DiscordRestGateway implements DiscordGateway {
       userLimit: 'user_limit' in channel ? (channel.user_limit ?? 0) : undefined,
       overwrites,
     };
+  }
+
+  async sendEveryoneNotification(channelId: string, content: string): Promise<void> {
+    await this.rest.post(Routes.channelMessages(channelId), {
+      body: {
+        content,
+        allowed_mentions: { parse: ['everyone'] },
+      },
+    });
   }
 
   async editChannel(input: EditChannelInput): Promise<CreatedChannelResult> {

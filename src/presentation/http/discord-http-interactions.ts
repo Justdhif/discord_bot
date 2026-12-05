@@ -103,6 +103,12 @@ import {
   ROLE_PANEL_MODAL_ID,
 } from '../helpers/role-panel-handler.js';
 import {
+  buildNotifierPanel,
+  handleNotifierButton,
+  handleNotifierModalSubmit,
+  NOTIFIER_PREFIX,
+} from '../helpers/notifier-handler.js';
+import {
   applyStatsBuilderUiSelection,
   handleStatsBuilderComponent,
   isStatsUpdateAction,
@@ -191,6 +197,36 @@ export function tryExecuteFastHttpInteraction(
   };
 } | null {
   try {
+    if (
+      interaction.type === InteractionType.MessageComponent &&
+      interaction.data.component_type === ComponentType.Button &&
+      interaction.data.custom_id.startsWith(NOTIFIER_PREFIX)
+    ) {
+      const userId = interaction.member?.user.id ?? interaction.user?.id;
+      if (!userId || !interaction.guild_id) {
+        throw new ValidationError('Interaksi ini hanya dapat digunakan di dalam server.');
+      }
+      const modal = handleNotifierButton({
+        actorId: userId,
+        memberPermissionBits: interaction.member?.permissions
+          ? BigInt(interaction.member.permissions)
+          : null,
+        customId: interaction.data.custom_id,
+        policy,
+      });
+      if (modal) {
+        const modalJson = modal.toJSON();
+        return {
+          type: InteractionResponseType.Modal,
+          data: {
+            custom_id: modalJson.custom_id,
+            title: modalJson.title,
+            components: modalJson.components,
+          },
+        };
+      }
+    }
+
     if (
       interaction.type === InteractionType.ApplicationCommand &&
       interaction.data.name in COMMAND_TO_MGMT_ENTITY
@@ -823,6 +859,22 @@ async function handleChatCommand(
     interaction.data.resolved?.attachments,
   );
   const { useCases, rest } = runtime;
+
+  if (commandName === 'notifier') {
+    const { channelId, profiles } = await useCases.manageSocialNotifier.open(
+      guildId,
+      options.getSnowflake('channel'),
+    );
+    const panel = buildNotifierPanel({
+      actorId: actor.id,
+      channelId,
+      profiles,
+    });
+    return {
+      embeds: panel.embeds.map((embed) => embed.toJSON()),
+      components: panel.components.map((component) => component.toJSON()),
+    };
+  }
 
   if (commandName === 'setup-banner') {
     const updated = await useCases.configureGuild.updateEmbedBanner({
@@ -1713,6 +1765,19 @@ export async function executeHttpInteraction(
             ).toJSON(),
           ],
         };
+      }
+      if (modal.data.custom_id.startsWith(NOTIFIER_PREFIX)) {
+        const embed = await handleNotifierModalSubmit({
+          guildId,
+          actorId: userId,
+          memberPermissionBits: modal.member?.permissions
+            ? BigInt(modal.member.permissions)
+            : null,
+          customId: modal.data.custom_id,
+          data: extractModalData(modal),
+          useCases: runtime.useCases,
+        });
+        return { embeds: [embed.toJSON()] };
       }
       if (modal.data.custom_id.startsWith(DOWNLOADER_PREFIX)) {
         const guildInfo = await fetchGuildSummary(runtime.rest, guildId);
