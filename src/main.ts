@@ -14,6 +14,7 @@ import { ManageDownloaderUseCase } from './application/use-cases/manage-download
 import { ManageAmPremiumUseCase } from './application/use-cases/manage-am-premium.use-case.js';
 import { ManageRoleNicknamesUseCase } from './application/use-cases/manage-role-nicknames.use-case.js';
 import { ManageSocialNotifierUseCase } from './application/use-cases/manage-social-notifier.use-case.js';
+import { SendMessageUseCase } from './application/use-cases/send-message.use-case.js';
 import { ManageInvitesUseCase } from './application/use-cases/manage-invites.use-case.js';
 import { ManageRolesUseCase } from './application/use-cases/manage-roles.use-case.js';
 import { ManageTempVoiceUseCase } from './application/use-cases/manage-temp-voice.use-case.js';
@@ -108,6 +109,7 @@ async function bootstrap(): Promise<void> {
     manageAmPremium: new ManageAmPremiumUseCase(gateway, new HttpAmPremiumClient()),
     manageRoleNicknames: new ManageRoleNicknamesUseCase(roleNicknameRepo, gateway),
     manageSocialNotifier: new ManageSocialNotifierUseCase(socialNotifierRepo, gateway),
+    sendMessage: new SendMessageUseCase(gateway),
     accessPolicy: { allowedUserIds: new Set(env.allowedUserIds) },
   };
 

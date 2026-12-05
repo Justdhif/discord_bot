@@ -140,12 +140,26 @@ export interface CleanupChannelsResult {
   keptCurrentChannel: boolean;
 }
 
+export interface CopyableMessageButton {
+  customId: string;
+  label: string;
+  emoji: string;
+}
+
+export interface SendCopyableMessageInput {
+  guildId: string;
+  channelId: string;
+  content: string;
+  button: CopyableMessageButton;
+}
+
 export interface DiscordGateway {
   createChannel(input: CreateChannelInput): Promise<CreatedChannelResult>;
   getChannelSummary(guildId: string, channelId: string): Promise<CreatedChannelResult>;
   editChannel(input: EditChannelInput): Promise<CreatedChannelResult>;
   deleteChannel(guildId: string, channelId: string): Promise<void>;
   sendEveryoneNotification(channelId: string, content: string): Promise<void>;
+  sendCopyableMessage(input: SendCopyableMessageInput): Promise<{ messageId: string }>;
   getUserVoiceChannelId(guildId: string, userId: string): Promise<string | null>;
   moveVoiceMember(guildId: string, userId: string, channelId: string | null): Promise<void>;
   cleanupChannels(input: CleanupChannelsInput): Promise<CleanupChannelsResult>;

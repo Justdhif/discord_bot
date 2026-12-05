@@ -96,6 +96,12 @@ import {
   formatDownloaderLyricsMessage,
   restoreDownloaderMessageSnapshot,
 } from '../formatters/downloader.formatter.js';
+import { formatCopyableMessageEmbed } from '../formatters/send-message.formatter.js';
+import {
+  handleSendMessageModalSubmit,
+  SEND_MESSAGE_COPY_ID,
+  SEND_MESSAGE_MODAL_ID,
+} from '../helpers/send-message-handler.js';
 import {
   handleNotifierButton,
   handleNotifierModalSubmit,
@@ -357,6 +363,30 @@ export function registerEvents(
           policy: useCases.accessPolicy,
         });
         await command.execute(interaction, useCases);
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === SEND_MESSAGE_COPY_ID) {
+        await interaction.reply({
+          embeds: [formatCopyableMessageEmbed(interaction.message.content)],
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      if (interaction.isModalSubmit() && interaction.customId === SEND_MESSAGE_MODAL_ID) {
+        if (!interaction.guildId) return;
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const embed = await handleSendMessageModalSubmit({
+          guildId: interaction.guildId,
+          actorId: interaction.user.id,
+          memberPermissionBits: interaction.memberPermissions?.bitfield ?? null,
+          customId: interaction.customId,
+          data: extractModalData(interaction),
+          policy: useCases.accessPolicy,
+          useCases,
+        });
+        await interaction.editReply({ embeds: [embed] });
         return;
       }
 

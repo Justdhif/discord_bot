@@ -69,6 +69,9 @@ function createStubGateway(calls: {
       calls.deletedChannels?.push(channelId);
     },
     async sendEveryoneNotification() {},
+    async sendCopyableMessage() {
+      return { messageId: 'message-1' };
+    },
     async getUserVoiceChannelId() {
       return null;
     },

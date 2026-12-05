@@ -25,6 +25,7 @@ export const COMMAND_REQUIRED_PERMISSIONS: Record<string, bigint> = {
   channel: PermissionFlagsBits.ManageChannels,
   'cleanup-server': PermissionFlagsBits.Administrator,
   notifier: PermissionFlagsBits.ManageGuild,
+  'send-message': PermissionFlagsBits.ManageGuild,
   verify: PermissionFlagsBits.ManageRoles,
   Verify: PermissionFlagsBits.ManageRoles,
   role: PermissionFlagsBits.ManageRoles,

@@ -1,5 +1,8 @@
 import {
+  ActionRowBuilder,
   ActivityType,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
   type Client,
   DiscordAPIError,
@@ -193,6 +196,36 @@ export class DiscordGuildGateway implements DiscordGateway {
       content,
       allowedMentions: { parse: ['everyone'] },
     });
+  }
+
+  async sendCopyableMessage(input: {
+    guildId: string;
+    channelId: string;
+    content: string;
+    button: { customId: string; label: string; emoji: string };
+  }): Promise<{ messageId: string }> {
+    const guild = await this.fetchGuild(input.guildId);
+    const channel =
+      guild.channels.cache.get(input.channelId) ??
+      (await guild.channels.fetch(input.channelId).catch(() => null));
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) {
+      throw new NotFoundError('Channel tujuan tidak ditemukan atau tidak dapat menerima pesan.');
+    }
+
+    const message = await channel.send({
+      content: input.content,
+      allowedMentions: { parse: [] },
+      components: [
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId(input.button.customId)
+            .setLabel(input.button.label)
+            .setEmoji(input.button.emoji)
+            .setStyle(ButtonStyle.Secondary),
+        ),
+      ],
+    });
+    return { messageId: message.id };
   }
 
   async editChannel(input: EditChannelInput): Promise<CreatedChannelResult> {

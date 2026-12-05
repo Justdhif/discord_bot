@@ -65,10 +65,19 @@ import {
   formatSuccessEmbed,
 } from '../formatters/common.formatter.js';
 import {
+  formatCopyableMessageEmbed,
+} from '../formatters/send-message.formatter.js';
+import {
   formatDownloadedMediaMessage,
   formatDownloaderPanelMessage,
   formatDownloaderSetupBuilderMessage,
 } from '../formatters/downloader.formatter.js';
+import {
+  buildSendMessageModal,
+  handleSendMessageModalSubmit,
+  SEND_MESSAGE_COPY_ID,
+  SEND_MESSAGE_MODAL_ID,
+} from '../helpers/send-message-handler.js';
 import { createLinkButton } from '../theme/button-theme.js';
 import { formatDailyGreetingConfigEmbed } from '../formatters/greeting.formatter.js';
 import {
@@ -197,6 +206,32 @@ export function tryExecuteFastHttpInteraction(
   };
 } | null {
   try {
+    if (
+      interaction.type === InteractionType.ApplicationCommand &&
+      interaction.data.name === 'send-message'
+    ) {
+      const guildId = interaction.guild_id;
+      const member = interaction.member;
+      if (!guildId || !member) {
+        throw new ValidationError('Command ini hanya dapat dijalankan di dalam server.');
+      }
+      assertCommandAllowed({
+        userId: member.user.id,
+        memberPermissionBits: member.permissions ? BigInt(member.permissions) : null,
+        requiredPermissionBit: COMMAND_REQUIRED_PERMISSIONS['send-message'] ?? null,
+        policy,
+      });
+      const modal = buildSendMessageModal().toJSON();
+      return {
+        type: InteractionResponseType.Modal,
+        data: {
+          custom_id: modal.custom_id,
+          title: modal.title,
+          components: modal.components,
+        },
+      };
+    }
+
     if (
       interaction.type === InteractionType.MessageComponent &&
       interaction.data.component_type === ComponentType.Button &&
@@ -1331,6 +1366,15 @@ async function handleComponentInteraction(
 
   const customId = interaction.data.custom_id;
   if (
+    interaction.data.component_type === ComponentType.Button &&
+    customId === SEND_MESSAGE_COPY_ID
+  ) {
+    return {
+      embeds: [formatCopyableMessageEmbed(interaction.message.content).toJSON()],
+    };
+  }
+
+  if (
     isDownloaderLyricsAction(customId) ||
     isDownloaderLyricsBackAction(customId) ||
     isDownloaderLyricsCopyAction(customId)
@@ -1697,6 +1741,20 @@ export async function executeHttpInteraction(
       const userId = modal.member?.user.id ?? modal.user?.id;
       if (!guildId || !userId) {
         throw new ValidationError('Form ini hanya dapat digunakan di dalam server.');
+      }
+      if (modal.data.custom_id === SEND_MESSAGE_MODAL_ID) {
+        const embed = await handleSendMessageModalSubmit({
+          guildId,
+          actorId: userId,
+          memberPermissionBits: modal.member?.permissions
+            ? BigInt(modal.member.permissions)
+            : null,
+          customId: modal.data.custom_id,
+          data: extractModalData(modal),
+          policy: runtime.useCases.accessPolicy,
+          useCases: runtime.useCases,
+        });
+        return { embeds: [embed.toJSON()] };
       }
       if (modal.data.custom_id === ROLE_PANEL_MODAL_ID) {
         const memberPerms = modal.member?.permissions

@@ -18,6 +18,7 @@ import type { VerifyMemberUseCase } from '../../application/use-cases/verify-mem
 import type { ManageAmPremiumUseCase } from '../../application/use-cases/manage-am-premium.use-case.js';
 import type { ManageRoleNicknamesUseCase } from '../../application/use-cases/manage-role-nicknames.use-case.js';
 import type { ManageSocialNotifierUseCase } from '../../application/use-cases/manage-social-notifier.use-case.js';
+import type { SendMessageUseCase } from '../../application/use-cases/send-message.use-case.js';
 
 export interface AppUseCases {
   configureGuild: ConfigureGuildUseCase;
@@ -33,6 +34,7 @@ export interface AppUseCases {
   manageAmPremium: ManageAmPremiumUseCase;
   manageRoleNicknames: ManageRoleNicknamesUseCase;
   manageSocialNotifier: ManageSocialNotifierUseCase;
+  sendMessage: SendMessageUseCase;
   moderateMember: ModerateMemberUseCase;
   manageBotProfile: ManageBotProfileUseCase;
   accessPolicy: CommandAccessPolicy;

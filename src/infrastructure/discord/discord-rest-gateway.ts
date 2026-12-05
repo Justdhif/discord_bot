@@ -1,4 +1,8 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  type APIMessage,
   type APIChannel,
   type APIGuild,
   type APIGuildMember,
@@ -210,6 +214,40 @@ export class DiscordRestGateway implements DiscordGateway {
         allowed_mentions: { parse: ['everyone'] },
       },
     });
+  }
+
+  async sendCopyableMessage(input: {
+    guildId: string;
+    channelId: string;
+    content: string;
+    button: { customId: string; label: string; emoji: string };
+  }): Promise<{ messageId: string }> {
+    const channel = (await this.rest
+      .get(Routes.channel(input.channelId))
+      .catch(() => null)) as APIChannel | null;
+    if (!channel || !('guild_id' in channel) || channel.guild_id !== input.guildId) {
+      throw new NotFoundError('Channel tujuan tidak ditemukan di server ini.');
+    }
+    if (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement) {
+      throw new ValidationError('Pilih channel text atau announcement untuk mengirim pesan.');
+    }
+
+    const message = (await this.rest.post(Routes.channelMessages(input.channelId), {
+      body: {
+        content: input.content,
+        allowed_mentions: { parse: [] },
+        components: [
+          new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder()
+              .setCustomId(input.button.customId)
+              .setLabel(input.button.label)
+              .setEmoji(input.button.emoji)
+              .setStyle(ButtonStyle.Secondary),
+          ).toJSON(),
+        ],
+      },
+    })) as APIMessage;
+    return { messageId: message.id };
   }
 
   async editChannel(input: EditChannelInput): Promise<CreatedChannelResult> {
